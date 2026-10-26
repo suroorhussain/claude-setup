@@ -1,0 +1,163 @@
+<!--
+  PROJECT CLAUDE.md TEMPLATE
+  =========================
+  This is a template. Do NOT copy it by hand — run `/project-init` and let it resolve this file
+  into `.claude/CLAUDE.md` for the current project.
+
+  Template syntax:
+    {{PLACEHOLDER}}            — replaced with an answer from the /project-init interview
+    <!-- IF: condition -->     — block kept only when the condition holds, dropped otherwise
+    <!-- ELSE -->              — alternative block
+    <!-- END IF -->            — closes a conditional block
+  After resolution, /project-init deletes all template comments. The committed .claude/CLAUDE.md
+  contains no {{...}} or IF markers.
+-->
+
+# {{PROJECT_NAME}} — Project Rules
+
+Global coding and architecture standards live in `~/.claude/CLAUDE.md` and `~/.claude/skills/`. They
+apply to every project and are not repeated here. This file adds **project-specific** rules only.
+
+## Project Context
+
+{{PROJECT_DESCRIPTION}}
+
+<!-- IF: has_repo_analysis -->
+_Stack and conventions below were detected from the repository and confirmed during `/project-init`._
+<!-- END IF -->
+
+## Tech Stack
+
+- **Language**: {{LANGUAGE}}
+- **Package manager**: {{PACKAGE_MANAGER}}
+<!-- IF: has_frontend -->
+- **Frontend**: {{FRONTEND_STACK}}
+<!-- END IF -->
+<!-- IF: has_backend -->
+- **Backend**: {{BACKEND_STACK}}
+<!-- END IF -->
+- **Datastores**: {{DATASTORES}}
+- **Test framework**: {{TEST_FRAMEWORK}}
+<!-- IF: has_deploy -->
+- **Deployment**: {{DEPLOY_TARGET}}
+<!-- END IF -->
+
+## Ways of Working
+
+These are the team process rules. They are mandatory.
+
+1. **Plan first** — enter plan mode, agree the approach before writing code. Discuss, don't surprise.
+<!-- IF: issue_tracker != none -->
+2. **Start from a ticket** — pick a {{ISSUE_TRACKER}} ticket and discuss it before starting. If work
+   moves beyond the ticket's scope, update the ticket or create a sub-task — don't silently expand it.
+<!-- ELSE -->
+2. **Agree the scope** — write down what you're building and get sign-off before starting. If the
+   work grows, pause and re-agree the scope.
+<!-- END IF -->
+3. **Branch correctly** — {{BRANCHING_RULE}}
+4. **Develop together** — implement, run the unit tests, keep changes focused.
+5. **Read the docs first (MANDATORY)** — before writing ANY integration code, read the official
+   documentation for the library/API. Never assume how an API works. If an integration doesn't work,
+   read the docs again rather than adding workarounds.
+6. **Check before building** — before implementing a feature, check whether the libraries already in
+   the project support it. Build custom only when the built-in capability genuinely doesn't exist.
+<!-- IF: has_migrations -->
+7. **Run migrations immediately** — after any DB schema change, run `{{MIGRATION_COMMAND}}`.
+<!-- END IF -->
+8. **{{PR_REVIEW_RULE}}**
+9. **Before the next ticket** — make sure open {{PR_NOUN}}s are merged.
+10. **The human merges** — never merge a {{PR_NOUN}} yourself unless explicitly told to.
+
+## Architecture
+
+Follow the global architecture standards (`~/.claude/skills/architecture-standards.skill.md` and
+`~/.claude/skills/frontend-architecture-standards.skill.md`). Project-specific structure:
+
+<!-- IF: has_backend -->
+### Backend layers
+
+{{BACKEND_LAYER_MODEL}}
+
+Enforce layer boundaries with an import-linter in CI.
+<!-- END IF -->
+
+<!-- IF: has_frontend -->
+### Frontend layers
+
+{{FRONTEND_LAYER_MODEL}}
+<!-- END IF -->
+
+### Event / data-flow model
+
+{{DATA_FLOW_MODEL}}
+
+> If this project has no async/event layer, state that here and delete this section's placeholder.
+
+## Project-Specific Patterns
+
+Frameworks with their own discipline (rich-text editors, canvas surfaces, real-time collaboration,
+media capture, payment flows) carry mandatory patterns that don't live in the global skills. Capture
+them here as you discover them — focus handling, transaction atomicity, lifecycle ordering, "never
+corrupt the user's work" rules.
+
+{{PROJECT_SPECIFIC_PATTERNS}}
+
+## Testing
+
+- **Unit tests**: `{{UNIT_TEST_COMMAND}}`
+<!-- IF: has_integration_tests -->
+- **Integration tests**: `{{INTEGRATION_TEST_COMMAND}}` (requires external services)
+<!-- END IF -->
+- Code without tests is broken code. Test edge cases, boundaries, and failure paths.
+- Run the unit suite before considering a task complete.
+
+## CI / Enforcement
+
+<!-- IF: ci != none -->
+- CI runs on {{CI_SYSTEM}}. Every rule that can be a check MUST be a check — formatting, linting,
+  type checking, import/architecture rules, unit tests.
+- Pre-commit hooks cover the same checks locally. Pre-commit can be bypassed; CI cannot.
+- When adding a new rule, ask: "can this be a pre-commit hook or CI step?" If yes, implement it there.
+<!-- ELSE -->
+- No CI is configured yet. Set up pre-commit hooks for formatting, linting, type checking, and unit
+  tests as a first step, and add a CI pipeline as soon as the project has a remote.
+<!-- END IF -->
+
+<!-- IF: has_deploy -->
+## Deployment
+
+- **Target**: {{DEPLOY_TARGET}}
+- **Promotion path**: {{DEPLOY_PROMOTION_PATH}}
+- {{DEPLOY_NOTES}}
+<!-- END IF -->
+
+<!-- IF: has_llm -->
+## LLM / AI Integration
+
+This project calls LLMs. Follow `~/.claude/skills/llm-integration-standards.skill.md` and
+`~/.claude/skills/prompt-engineering-standards.skill.md`.
+
+- All LLM calls go through a single `call_llm()` helper — never call the SDK directly from feature code
+- Every call site has a validator; every structured output has a `reasoning` field
+- Prompts live in the prompt registry ({{PROMPT_REGISTRY}}); local files are fallback only
+- Trace every call
+
+{{LLM_PROJECT_NOTES}}
+<!-- END IF -->
+
+<!-- IF: has_mcp -->
+## MCP Servers
+
+This project uses these MCP servers (configured in `.mcp.json`):
+
+{{MCP_SERVERS}}
+
+Each team member runs `/mcp` to authenticate. Credentials are never committed.
+<!-- END IF -->
+
+## Suggested Plugins
+
+For this stack, these Claude Code plugins are worth installing — see `docs/plugins.md` in the
+team-setup repo:
+
+{{SUGGESTED_PLUGINS}}

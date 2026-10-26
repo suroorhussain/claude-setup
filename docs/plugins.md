@@ -1,0 +1,54 @@
+# Suggested Claude Code Plugins
+
+Plugins extend Claude Code with skills, commands, and hooks. None of these are required — this is the
+set worth knowing about, with an honest "when to use it". Install what fits your work; skip the rest.
+
+`install.sh` registers the team's plugin set (`superpowers`, `feature-dev`, `frontend-design`,
+`caveman`, `claude-mem`) in `~/.claude/settings.json` — Claude Code installs them on first launch
+(it prompts once). You can still add or remove plugins yourself with `/plugin`.
+
+## Recommended for everyone
+
+### `superpowers`
+The backbone. A skills framework that gives Claude disciplined workflows: **brainstorming** (turn an
+idea into a spec before coding), **writing-plans** / **executing-plans**, **test-driven-development**,
+**systematic-debugging**, **verification-before-completion** (no "it works" without evidence), and
+**requesting-code-review**. If you install one plugin, install this. Most of the working style in
+`~/.claude/CLAUDE.md` assumes these skills are available.
+
+### `feature-dev`
+Guided feature development — codebase exploration, architecture-focused design, and code review
+agents (`code-explorer`, `code-architect`, `code-reviewer`). Use it when building a feature in an
+unfamiliar or large codebase.
+
+## Stack-specific
+
+### `frontend-design`
+Generates distinctive, production-grade UI — avoids the generic-AI-frontend look. Install if the
+project has a frontend or you do UI work. Pairs with the `figma-ux-designer` and `figma-to-code`
+skills in this repo.
+
+### `langfuse`
+Interact with Langfuse (LLM tracing/observability/prompt registry) and its docs from inside Claude
+Code. Install if the project calls LLMs and uses Langfuse — see
+`~/.claude/skills/llm-integration-standards.skill.md`.
+
+## Workflow / quality-of-life
+
+### `claude-mem`
+Persistent cross-session memory — Claude remembers context, decisions, and preferences between
+sessions, with search over past work. See `docs/memory-pattern.md`. Install if you want continuity
+across sessions without hand-rolling the memory pattern.
+
+### `caveman`
+Ultra-compressed communication mode — Claude responds tersely to save tokens, with intensity levels.
+Purely a personal-preference plugin; install if you like terse output.
+
+## Notes
+
+- Plugin availability and marketplace names change. Use `/plugin` to browse what's currently
+  available rather than trusting a hardcoded list.
+- Deployment-platform plugins exist for the major hosts — install one only if your team actually
+  deploys there.
+- A plugin can ship hooks and skills that affect every session. Review what a plugin does before
+  enabling it for the whole team.

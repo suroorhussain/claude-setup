@@ -1,0 +1,167 @@
+# Claude Code — Team Setup
+
+A shared, opinionated Claude Code configuration: coding and architecture standards, an operating
+contract that keeps Claude on a leash, and a `/project-init` skill that configures Claude for any
+repository by interviewing you about your stack.
+
+Clone it, run `install.sh`, then run `/project-init` in each repo. Done.
+
+> **Prefer a chat tour?** After install, run `/explain-setup` and Claude walks you through the
+> package interactively — pick a topic from the menu (big picture, plugins, `/project-init`,
+> standards, settings, MCP, customising) and ask follow-ups. The skill reads the
+> source files on disk, so what it tells you is what's actually installed.
+
+## Why this exists
+
+Without a shared setup, every developer's Claude behaves differently — different standards, different
+process, different guardrails. This package makes Claude Code **consistent across the team** while
+still adapting to each project's stack.
+
+It's **layered**, mirroring how Claude Code itself is layered:
+
+| Layer | What it is | Where it lands |
+|-------|-----------|----------------|
+| **Global** | Coding + architecture standards, the operating contract. Stack-agnostic, applies everywhere. | `~/.claude/CLAUDE.md` + `~/.claude/skills/` |
+| **Project** | Per-project rules — stack, branching, issue tracker, CI — generated from a template. | `.claude/CLAUDE.md` in each repo |
+
+The global layer is concrete and drop-in. The project layer is **conditional**: `/project-init` asks
+what you use and writes only the rules that apply. No GitHub Issues? No "link the issue" rule. Using
+Azure DevOps? You get `az`, not `gh`.
+
+## Quick start
+
+```bash
+git clone <this-repo-url> claude-team-setup
+cd claude-team-setup
+./install.sh
+```
+
+`install.sh` drops the global layer into `~/.claude/`, backing up anything it would overwrite.
+Restart Claude Code afterwards.
+
+If you already have a `~/.claude/settings.json`, by default `install.sh` merges in the team plugins
+and leaves your permissions alone. Two flags change that:
+
+| Flag | Effect on an existing `settings.json` |
+|------|---------------------------------------|
+| `--merge-settings` | Also forces the plan-first guardrails (`defaultMode: plan`, bypass disabled). Keeps your other settings and allow/ask/deny rules. Needs `jq`. |
+| `--overwrite-settings` | Replaces the file with the template (the old one is backed up). |
+
+Then, **inside any repository**:
+
+```
+/project-init
+```
+
+Claude analyses the repo, asks a few things it can't detect, runs an MCP setup session for your
+tools, and writes a tailored `.claude/CLAUDE.md`. Review it and commit it.
+
+## Repo layout
+
+```
+claude-team-setup/
+├── README.md                       # this file
+├── DESIGN.md                       # the design + rationale behind the package
+├── install.sh                      # one-time: installs the global layer into ~/.claude/
+├── global/
+│   ├── CLAUDE.md                   # global standards + operating contract → ~/.claude/CLAUDE.md
+│   └── skills/                     # standards skills → ~/.claude/skills/
+│       ├── coding-standards.skill.md
+│       ├── architecture-standards.skill.md
+│       ├── frontend-coding-standards.skill.md
+│       ├── frontend-architecture-standards.skill.md
+│       ├── prompt-engineering-standards.skill.md
+│       ├── llm-integration-standards.skill.md
+│       ├── figma-to-code.skill.md
+│       └── figma-ux-designer/       # senior-UX-designer skill (for Figma work)
+├── skills/
+│   ├── project-init/                # the /project-init skill
+│   │   ├── SKILL.md
+│   │   └── CLAUDE.md.template        # the conditional project-rules template
+│   └── explain-setup/                # /explain-setup — interactive package tour
+│       └── SKILL.md
+├── settings/
+│   └── settings.json.template        # harness settings — blocks autonomous / bypass modes
+└── docs/
+    ├── memory-pattern.md             # persistent memory + hooks patterns
+    ├── plugins.md                    # suggested Claude Code plugins
+    └── mcp-servers.md                # connecting Claude to Jira / GitHub / GitLab / Linear / etc.
+```
+
+## What the global layer gives you
+
+- **`global/CLAUDE.md`** — the operating contract (plan first, confirm before acting, evidence before
+  assertions, read the docs first) plus quick-reference coding and architecture standards.
+- **The standards skills** — deep references Claude reads before writing code:
+  - `coding-standards` / `frontend-coding-standards` — formatting, naming, structure, testing
+  - `architecture-standards` / `frontend-architecture-standards` — layer rules, error handling,
+    logging, resilience, pre-feature checklists
+  - `prompt-engineering-standards` — how to write LLM prompts
+  - `llm-integration-standards` — how to build LLM integration code
+  - `figma-to-code` + `figma-ux-designer` — design-to-code workflow and the senior-designer mindset
+
+  The skills use Python/React for their examples — the **principles are language-agnostic**.
+  Apply the spirit to your stack.
+
+## Operating mode — Claude on a leash
+
+This package deliberately blocks "autopilot" Claude:
+
+- `settings.json.template` sets `defaultMode: plan` and `disableBypassPermissionsMode: disable` —
+  no `--dangerously-skip-permissions`, no autonomous runs. On a machine that already has a
+  `settings.json`, run `./install.sh --merge-settings` to apply them.
+- `global/CLAUDE.md` makes it a behavioural contract: plan first, confirm before acting, no
+  auto-accept edits, every claim backed by evidence.
+
+For orgs that want **hard** enforcement (developers can't override it), put `settings.json` in the
+managed/enterprise settings location instead of the user location — see the Claude Code settings
+docs.
+
+## Explore interactively — `/explain-setup`
+
+Once installed, run `/explain-setup` from anywhere to chat with Claude about this package. The
+skill is a tour guide: it shows a menu, drills into the topic you pick, and answers follow-ups by
+reading the actual files on disk — not from memory.
+
+Topics on offer:
+
+- **Big picture** — what the package is, the global / project layer split
+- **Operating contract** — "Claude on a leash" rules from `global/CLAUDE.md`
+- **Standards skills** — coding, architecture, prompt engineering, LLM integration
+- **`/project-init`** — what it asks, what it writes, when to re-run it
+- **Plugins** — the team plugin set and how `settings.json` registers it
+- **MCP servers** — Jira, GitHub, GitLab, Linear, Atlassian wiring
+- **Settings & guardrails** — plan-mode default, bypass disabled, enterprise overrides
+- **Customising / forking** — how to adapt for your team
+- **Free-form** — ask anything; the skill reads the files and answers
+
+Use it when you want to understand a piece without grepping the whole repo, or when onboarding
+someone new to the package.
+
+## How `/project-init` works
+
+1. **Detect** — analyses the current repo (or a shallow-cloned URL): language, package manager,
+   frontend/backend, datastores, test framework, CI system, VCS host.
+2. **Confirm the gaps** — shows what it detected, asks only what code can't reveal (branching model,
+   deployment, architecture shape).
+3. **Issue tracker** — GitHub Issues / Jira / Linear / Azure Boards / none → conditions the process
+   rules.
+4. **"What are you building?"** — free text → a `Project Context` section so Claude has domain
+   context, not just stack facts.
+5. **MCP setup session** — for each tool you named that has an MCP server, prints the exact setup
+   command and what credentials to gather. See `docs/mcp-servers.md`.
+6. **Writes `.claude/CLAUDE.md`** — the template resolved for your project, and suggests stack-
+   relevant plugins.
+
+## Plugins & MCP
+
+- `docs/plugins.md` — the Claude Code plugins worth knowing about, with honest "when to use it".
+  `install.sh` registers the team plugins (`superpowers`, `feature-dev`, `frontend-design`,
+  `caveman`, `claude-mem`) via `settings.json`; Claude Code installs them on first launch.
+- `docs/mcp-servers.md` — connecting Claude to Jira, GitHub, GitLab, Linear, and friends.
+
+## Customising
+
+This is a starting point, not scripture. Fork it, adjust the standards to your team's taste, tweak
+the template's conditional blocks, add skills. Keep the layering: stack-agnostic rules in `global/`,
+per-project conditionals in the template.
