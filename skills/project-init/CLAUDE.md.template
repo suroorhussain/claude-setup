@@ -157,7 +157,7 @@ Each team member runs `/mcp` to authenticate. Credentials are never committed.
 
 ## Suggested Plugins
 
-For this stack, these Claude Code plugins are worth installing — see `docs/plugins.md` in the
-team-setup repo:
+For this stack, these Claude Code plugins are worth installing (`claude plugin install
+<name>@<marketplace>`):
 
 {{SUGGESTED_PLUGINS}}

@@ -36,15 +36,16 @@ cd claude-team-setup
 ./install.sh
 ```
 
-`install.sh` drops the global layer into `~/.claude/`, backing up anything it would overwrite.
-Restart Claude Code afterwards.
+`install.sh` drops the global layer into `~/.claude/`, backing up anything it would overwrite and
+leaving symlinked files alone. It installs the team plugins with the `claude plugin` CLI, so have
+Claude Code installed first. Restart Claude Code afterwards.
 
-If you already have a `~/.claude/settings.json`, by default `install.sh` merges in the team plugins
-and leaves your permissions alone. Two flags change that:
+If you already have a `~/.claude/settings.json`, `install.sh` leaves it untouched by default. Two
+flags change that:
 
 | Flag | Effect on an existing `settings.json` |
 |------|---------------------------------------|
-| `--merge-settings` | Also forces the plan-first guardrails (`defaultMode: plan`, bypass disabled). Keeps your other settings and allow/ask/deny rules. Needs `jq`. |
+| `--merge-settings` | Forces the plan-first guardrails (`defaultMode: plan`, bypass disabled) into it. Keeps everything else, including your allow/ask/deny rules. Needs `jq`. |
 | `--overwrite-settings` | Replaces the file with the template (the old one is backed up). |
 
 Then, **inside any repository**:
@@ -85,7 +86,7 @@ claude-team-setup/
 └── docs/
     ├── memory-pattern.md             # persistent memory + hooks patterns
     ├── plugins.md                    # suggested Claude Code plugins
-    └── mcp-servers.md                # connecting Claude to Jira / GitHub / GitLab / Linear / etc.
+    └── mcp-servers.md                # connecting Claude to Atlassian / GitLab / Azure DevOps (GitHub uses gh)
 ```
 
 ## What the global layer gives you
@@ -129,8 +130,9 @@ Topics on offer:
 - **Operating contract** — "Claude on a leash" rules from `global/CLAUDE.md`
 - **Standards skills** — coding, architecture, prompt engineering, LLM integration
 - **`/project-init`** — what it asks, what it writes, when to re-run it
-- **Plugins** — the team plugin set and how `settings.json` registers it
-- **MCP servers** — Jira, GitHub, GitLab, Linear, Atlassian wiring
+- **Plugins** — the team plugin set and how `install.sh` installs it
+- **MCP servers** — Atlassian (one server for Jira, Confluence, …), GitLab, Azure DevOps; GitHub
+  goes through the `gh` CLI
 - **Settings & guardrails** — plan-mode default, bypass disabled, enterprise overrides
 - **Customising / forking** — how to adapt for your team
 - **Free-form** — ask anything; the skill reads the files and answers
@@ -144,7 +146,7 @@ someone new to the package.
    frontend/backend, datastores, test framework, CI system, VCS host.
 2. **Confirm the gaps** — shows what it detected, asks only what code can't reveal (branching model,
    deployment, architecture shape).
-3. **Issue tracker** — GitHub Issues / Jira / Linear / Azure Boards / none → conditions the process
+3. **Issue tracker** — GitHub Issues / GitLab Issues / Jira / Azure Boards / none → conditions the process
    rules.
 4. **"What are you building?"** — free text → a `Project Context` section so Claude has domain
    context, not just stack facts.
@@ -156,9 +158,10 @@ someone new to the package.
 ## Plugins & MCP
 
 - `docs/plugins.md` — the Claude Code plugins worth knowing about, with honest "when to use it".
-  `install.sh` registers the team plugins (`superpowers`, `feature-dev`, `frontend-design`,
-  `caveman`, `claude-mem`) via `settings.json`; Claude Code installs them on first launch.
-- `docs/mcp-servers.md` — connecting Claude to Jira, GitHub, GitLab, Linear, and friends.
+  `install.sh` installs the team plugins (`superpowers`, `feature-dev`, `frontend-design`,
+  `caveman`, `claude-mem`) with the `claude plugin` CLI.
+- `docs/mcp-servers.md` — connecting Claude to Atlassian (Jira, Confluence, …), GitLab, and Azure
+  DevOps. GitHub goes through the `gh` CLI instead of an MCP server.
 
 ## Customising
 

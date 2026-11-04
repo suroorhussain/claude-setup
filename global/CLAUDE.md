@@ -51,6 +51,10 @@ Before writing or modifying ANY **LLM integration code** (calling LLMs, handling
 
 - **LLM integration**: Read `~/.claude/skills/llm-integration-standards.skill.md` — call wrapper, retry logic, tracing, prompt deployment, structured output patterns
 
+Before implementing ANY **Figma design** in code, you MUST read:
+
+- **Figma to code**: Read `~/.claude/skills/figma-to-code.skill.md` — component-name-to-file mapping, audit before building, adapt MCP output instead of pasting it
+
 > The standards skills use Python and React/TypeScript for their examples. The **principles** are
 > language-agnostic — apply the spirit to whatever stack the project uses. Where a project's language
 > differs, `/project-init` notes the equivalent tooling in the project-level `.claude/CLAUDE.md`.

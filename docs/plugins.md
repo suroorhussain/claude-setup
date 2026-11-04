@@ -3,9 +3,23 @@
 Plugins extend Claude Code with skills, commands, and hooks. None of these are required — this is the
 set worth knowing about, with an honest "when to use it". Install what fits your work; skip the rest.
 
-`install.sh` registers the team's plugin set (`superpowers`, `feature-dev`, `frontend-design`,
-`caveman`, `claude-mem`) in `~/.claude/settings.json` — Claude Code installs them on first launch
-(it prompts once). You can still add or remove plugins yourself with `/plugin`.
+`install.sh` installs the team's plugin set (`superpowers`, `feature-dev`, `frontend-design`,
+`caveman`, `claude-mem`) at user scope with the `claude plugin` CLI. A settings entry alone isn't
+enough — `enabledPlugins` switches a plugin on but doesn't download it. To install by hand:
+
+```bash
+claude plugin marketplace add anthropics/claude-plugins-official
+claude plugin marketplace add JuliusBrussee/caveman
+claude plugin marketplace add thedotmack/claude-mem
+claude plugin install superpowers@claude-plugins-official
+claude plugin install feature-dev@claude-plugins-official
+claude plugin install frontend-design@claude-plugins-official
+claude plugin install caveman@caveman
+claude plugin install claude-mem@thedotmack
+```
+
+Check what's installed with `claude plugin list`, and add or remove plugins with `/plugin`. The
+lists live in the `MARKETPLACES` / `PLUGINS` arrays at the top of `install.sh`.
 
 ## Recommended for everyone
 

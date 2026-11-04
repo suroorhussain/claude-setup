@@ -54,8 +54,8 @@ Greet briefly and show the menu. Use `AskUserQuestion` with these options:
 | **Operating contract** | "Claude on a leash" — plan first, confirm, evidence, no autopilot |
 | **Standards skills** | The coding/architecture/prompt/LLM standards Claude reads before working |
 | **`/project-init`** | How the per-project setup interview works, what it writes |
-| **Plugins** | The team plugin set (`superpowers`, `feature-dev`, `frontend-design`, `caveman`, `claude-mem`) and how `settings.json` registers them |
-| **MCP servers** | Wiring Jira / GitHub / GitLab / Linear / Atlassian into Claude |
+| **Plugins** | The team plugin set (`superpowers`, `feature-dev`, `frontend-design`, `caveman`, `claude-mem`) and how `install.sh` installs them |
+| **MCP servers** | Wiring Atlassian (one server for Jira, Confluence, …) / GitLab / Azure DevOps into Claude, and why GitHub uses `gh` instead |
 | **Settings & guardrails** | `settings.json.template`, plan-mode default, bypass-disabled |
 | **Customising / forking** | How to adapt the package for your team |
 | **Anything else** | Free-form question — answer from the files |
@@ -86,7 +86,7 @@ explain in your own words at the developer's level.
 | Operating contract | `global/CLAUDE.md` (the "How Claude Should Operate" + "Planning Phase Requirements" sections) |
 | Standards skills | `global/skills/coding-standards.skill.md`, `architecture-standards.skill.md`, `frontend-coding-standards.skill.md`, `frontend-architecture-standards.skill.md`, `prompt-engineering-standards.skill.md`, `llm-integration-standards.skill.md`. Skim — don't read end-to-end unless asked. |
 | `/project-init` | `skills/project-init/SKILL.md`, `skills/project-init/CLAUDE.md.template` |
-| Plugins | `docs/plugins.md`, `settings/settings.json.template` (the `extraKnownMarketplaces` + `enabledPlugins` keys) |
+| Plugins | `docs/plugins.md`, the `MARKETPLACES` / `PLUGINS` arrays and the plugins block in `install.sh` |
 | MCP servers | `docs/mcp-servers.md` if present, otherwise the Step 6 table in `skills/project-init/SKILL.md` |
 | Settings & guardrails | `settings/settings.json.template`, the guardrail paragraph in `global/CLAUDE.md`, the settings block + `usage()` in `install.sh` (`--merge-settings` / `--overwrite-settings`) |
 | Customising / forking | `README.md` ("Customising" section), `DESIGN.md` |

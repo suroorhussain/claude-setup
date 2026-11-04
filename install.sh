@@ -2,12 +2,13 @@
 #
 # install.sh — drop the global Claude Code layer into ~/.claude/
 #
-# Idempotent. Backs up anything it would overwrite to <file>.bak-<timestamp>.
+# Idempotent. Backs up anything it would overwrite to <file>.bak-<timestamp>, and leaves
+# symlinked files and folders alone.
 #
 # Usage: ./install.sh [--merge-settings | --overwrite-settings]
 #
-# An existing settings.json gets the team plugin keys merged in and its permissions left
-# alone — unless a flag says otherwise (see usage() below).
+# An existing settings.json is left alone unless a flag says otherwise (see usage() below).
+# The team plugins are installed with the `claude plugin` CLI.
 #
 # After running this, configure per-project rules with:  /project-init
 #
@@ -16,6 +17,21 @@ set -euo pipefail
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CLAUDE_DIR="${HOME}/.claude"
 STAMP="$(date +%Y%m%d-%H%M%S)"
+
+# Marketplaces are added before plugins: a fresh machine doesn't have the official one
+# registered until Claude Code's first interactive launch.
+MARKETPLACES=(
+  anthropics/claude-plugins-official
+  JuliusBrussee/caveman
+  thedotmack/claude-mem
+)
+PLUGINS=(
+  superpowers@claude-plugins-official
+  feature-dev@claude-plugins-official
+  frontend-design@claude-plugins-official
+  caveman@caveman
+  claude-mem@thedotmack
+)
 
 say()  { printf '  %s\n' "$*"; }
 head() { printf '\n== %s ==\n' "$*"; }
@@ -33,16 +49,26 @@ backup() {
   return 0
 }
 
+install_copy() {
+  # install_copy() <src> <dest> — back dest up, then replace it with a copy of src
+  local src="$1" dest="$2"
+  backup "$dest" || return 0
+  rm -rf "$dest"
+  cp -R "$src" "$dest"
+  say "installed $(basename "$dest")"
+}
+
 usage() {
   cat <<'EOF'
 Usage: ./install.sh [--merge-settings | --overwrite-settings]
 
-How an existing ~/.claude/settings.json is handled:
-  (no flag)             merge the team plugins; leave your permissions untouched
-  --merge-settings      merge the team plugins AND force the plan-first guardrails
-                        (defaultMode=plan, bypass disabled). Keeps your other settings
-                        and your allow/ask/deny rules. Needs jq.
-  --overwrite-settings  replace settings.json with the template (old one is backed up)
+Installs the global CLAUDE.md, the skills, and the team plugins (via the claude CLI).
+
+An existing ~/.claude/settings.json is left untouched unless you pass:
+  --merge-settings      force the plan-first guardrails (defaultMode=plan, bypass disabled)
+                        into it, keeping everything else, including your allow/ask/deny
+                        rules. Needs jq.
+  --overwrite-settings  replace it with the template (the old one is backed up)
 EOF
 }
 
@@ -74,88 +100,79 @@ mkdir -p "${CLAUDE_DIR}/skills"
 
 # --- global CLAUDE.md ---------------------------------------------------------
 head "global/CLAUDE.md -> ~/.claude/CLAUDE.md"
-if backup "${CLAUDE_DIR}/CLAUDE.md"; then
-  cp "${REPO_DIR}/global/CLAUDE.md" "${CLAUDE_DIR}/CLAUDE.md"
-  say "installed global CLAUDE.md"
-fi
+install_copy "${REPO_DIR}/global/CLAUDE.md" "${CLAUDE_DIR}/CLAUDE.md"
 
-# --- standards skills ---------------------------------------------------------
-head "global/skills/* -> ~/.claude/skills/"
-for item in "${REPO_DIR}"/global/skills/*; do
-  name="$(basename "$item")"
-  dest="${CLAUDE_DIR}/skills/${name}"
-  backup "$dest" || true
-  rm -rf "$dest"
-  cp -R "$item" "$dest"
-  say "installed ${name}"
+# --- skills: standards, /project-init, /explain-setup -------------------------
+head "global/skills/* + skills/* -> ~/.claude/skills/"
+for item in "${REPO_DIR}"/global/skills/* "${REPO_DIR}"/skills/*; do
+  install_copy "$item" "${CLAUDE_DIR}/skills/$(basename "$item")"
 done
 
-# --- /project-init skill ------------------------------------------------------
-head "skills/project-init -> ~/.claude/skills/project-init"
-dest="${CLAUDE_DIR}/skills/project-init"
-backup "$dest" || true
-rm -rf "$dest"
-cp -R "${REPO_DIR}/skills/project-init" "$dest"
-say "installed /project-init skill (run it inside any repo)"
-
-# --- /explain-setup skill -----------------------------------------------------
-head "skills/explain-setup -> ~/.claude/skills/explain-setup"
-dest="${CLAUDE_DIR}/skills/explain-setup"
-backup "$dest" || true
-rm -rf "$dest"
-cp -R "${REPO_DIR}/skills/explain-setup" "$dest"
-say "installed /explain-setup skill (interactive tour of this package)"
-
-# --- settings.json (merge by default; flags force guardrails or overwrite) ----
+# --- settings.json (left alone by default; flags force guardrails or overwrite)
 head "settings.json"
+SETTINGS="${CLAUDE_DIR}/settings.json"
 TEMPLATE="${REPO_DIR}/settings/settings.json.template"
-PLUGIN_MERGE='
-  .[0] as $cur | .[1] as $tpl | $cur
-  | .extraKnownMarketplaces = (($cur.extraKnownMarketplaces // {}) + $tpl.extraKnownMarketplaces)
-  | .enabledPlugins         = (($cur.enabledPlugins         // {}) + $tpl.enabledPlugins)'
-# template permission keys win; allow/ask/deny keep your rules and gain any the template adds
+# template scalars (defaultMode, disableBypassPermissionsMode) win; template lists are added to yours
 GUARDRAIL_MERGE='
-  | .permissions = (($cur.permissions // {}) + ($tpl.permissions | del(.allow, .ask, .deny)))
-  | reduce ("allow", "ask", "deny") as $k (.;
+  .[0] as $cur | .[1] as $tpl | $cur
+  | .permissions = (($cur.permissions // {})
+      + ($tpl.permissions | with_entries(select(.value | type != "array"))))
+  | reduce ($tpl.permissions | to_entries[] | select(.value | type == "array") | .key) as $k (.;
       .permissions[$k] = (($cur.permissions[$k] // [])
-        + (($tpl.permissions[$k] // []) - ($cur.permissions[$k] // []))))'
-if [ ! -e "${CLAUDE_DIR}/settings.json" ]; then
-  cp "${TEMPLATE}" "${CLAUDE_DIR}/settings.json"
-  say "installed settings.json (plan-mode default, bypass disabled, team plugins enabled)"
+        + ($tpl.permissions[$k] - ($cur.permissions[$k] // []))))'
+if [ -L "${SETTINGS}" ]; then
+  say "settings.json is a symlink — leaving it alone. To apply the plan-first guardrails,"
+  say "merge this into the file it points to by hand:"
+  printf '\n'; sed 's/^/      /' "${TEMPLATE}"; printf '\n'
+elif [ ! -e "${SETTINGS}" ]; then
+  cp "${TEMPLATE}" "${SETTINGS}"
+  say "installed settings.json (plan-mode default, bypass disabled)"
 elif [ "${SETTINGS_FLAG}" = "--overwrite-settings" ]; then
-  backup "${CLAUDE_DIR}/settings.json" || true
-  cp "${TEMPLATE}" "${CLAUDE_DIR}/settings.json"
-  say "replaced settings.json with the template (plan-mode default, bypass disabled, team plugins enabled)"
-elif command -v jq >/dev/null 2>&1; then
-  filter="${PLUGIN_MERGE}"
-  if [ "${SETTINGS_FLAG}" = "--merge-settings" ]; then
-    filter="${PLUGIN_MERGE}${GUARDRAIL_MERGE}"
-  fi
-  if merged="$(jq -s "${filter}" "${CLAUDE_DIR}/settings.json" "${TEMPLATE}")" && [ -n "${merged}" ]; then
-    backup "${CLAUDE_DIR}/settings.json" || true
-    printf '%s\n' "${merged}" > "${CLAUDE_DIR}/settings.json"
-    if [ "${SETTINGS_FLAG}" = "--merge-settings" ]; then
-      say "merged team plugins + plan-first guardrails into your settings.json"
-      say "kept: your other settings and your allow/ask/deny rules"
-    else
-      say "merged team marketplaces + enabled plugins into your settings.json"
-      say "left untouched: your permissions block — re-run with --merge-settings to force the"
-      say "  plan-first guardrails, or --overwrite-settings to replace the file with the template"
-    fi
+  backup "${SETTINGS}"
+  cp "${TEMPLATE}" "${SETTINGS}"
+  say "replaced settings.json with the template (plan-mode default, bypass disabled)"
+elif [ "${SETTINGS_FLAG}" = "--merge-settings" ]; then
+  if merged="$(jq -s "${GUARDRAIL_MERGE}" "${SETTINGS}" "${TEMPLATE}")" && [ -n "${merged}" ]; then
+    backup "${SETTINGS}"
+    printf '%s\n' "${merged}" > "${SETTINGS}"
+    say "merged the plan-first guardrails into your settings.json (everything else kept)"
   else
-    say "jq merge failed — merge these keys into ~/.claude/settings.json by hand:"
+    say "jq merge failed — is ~/.claude/settings.json valid JSON? Merge this in by hand:"
     printf '\n'; sed 's/^/      /' "${TEMPLATE}"; printf '\n'
   fi
 else
-  say "you already have ~/.claude/settings.json and jq is not installed — NOT modifying it."
-  say "merge these keys into it by hand, or re-run with --overwrite-settings:"
-  printf '\n'; sed 's/^/      /' "${TEMPLATE}"; printf '\n'
+  say "left your existing settings.json untouched. To apply the plan-first guardrails, re-run"
+  say "with --merge-settings (keeps your settings) or --overwrite-settings (replaces the file)"
+fi
+
+# --- plugins (a settings entry only enables a plugin; the CLI downloads it) --
+head "plugins"
+if command -v claude >/dev/null 2>&1; then
+  for source in "${MARKETPLACES[@]}"; do
+    if out="$(claude plugin marketplace add "${source}" 2>&1)"; then
+      say "marketplace ready: ${source}"
+    else
+      say "FAILED to add marketplace ${source}:"
+      printf '%s\n' "${out}" | sed 's/^/      /'
+    fi
+  done
+  for plugin in "${PLUGINS[@]}"; do
+    if out="$(claude plugin install "${plugin}" 2>&1)"; then
+      say "plugin ready: ${plugin}"
+    else
+      say "FAILED to install ${plugin}:"
+      printf '%s\n' "${out}" | sed 's/^/      /'
+    fi
+  done
+else
+  say "claude CLI not on PATH — install Claude Code, then run:"
+  for source in "${MARKETPLACES[@]}"; do say "  claude plugin marketplace add ${source}"; done
+  for plugin in "${PLUGINS[@]}"; do say "  claude plugin install ${plugin}"; done
 fi
 
 head "Done"
-say "1. Restart Claude Code so it picks up ~/.claude/CLAUDE.md and the skills."
-say "2. On first launch, accept the prompt to install the team plugins"
-say "   (superpowers, feature-dev, frontend-design, caveman, claude-mem)."
+say "1. Restart Claude Code so it picks up ~/.claude/CLAUDE.md, the skills, and the plugins."
+say "2. Check the plugins loaded:  claude plugin list"
 say "3. To explore this package interactively, run:  /explain-setup"
 say "4. In any repo, run:  /project-init  — to generate that project's .claude/CLAUDE.md"
 say "5. See docs/plugins.md and docs/mcp-servers.md for optional extras."

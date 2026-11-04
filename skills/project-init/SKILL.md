@@ -65,18 +65,19 @@ only what code cannot reveal — keep it to the essentials:
 
 ## Step 4 — Issue tracker
 
-Ask: **"What issue tracker does this project use?"** — GitHub Issues / GitLab Issues / Jira / Linear /
+Ask: **"What issue tracker does this project use?"** — GitHub Issues / GitLab Issues / Jira /
 Azure Boards / none.
 
 This drives:
 - `issue_tracker` condition (`none` drops the ticket-based rules)
 - `{{ISSUE_TRACKER}}` name
-- `{{PR_NOUN}}` — "PR" for GitHub/GitLab/Bitbucket, "PR" for Azure DevOps (it calls them pull
-  requests too), "MR" for GitLab if the team says so
+- `{{PR_NOUN}}` — "MR" for GitLab (merge requests), "PR" for everything else (GitHub, Bitbucket,
+  Azure DevOps)
 - `{{PR_REVIEW_RULE}}` — e.g. for GitHub with GitHub Issues:
-  *"PR for review — push the branch, open a PR linked to the issue (`Closes #N`)"*; for Jira:
-  *"PR for review — push the branch, open a PR and link the Jira issue key in the title/description"*;
-  for Azure DevOps: *"PR for review — push the branch, open a pull request and link the work item"*
+  *"PR for review — push the branch, open a PR with `gh pr create` linked to the issue (`Closes #N`)"*;
+  for Jira: *"PR for review — push the branch, open a PR and link the Jira issue key in the
+  title/description"*; for Azure DevOps: *"PR for review — push the branch, open a pull request with
+  `az repos pr create` and link the work item"*
 
 ## Step 5 — What are you building?
 
@@ -94,14 +95,26 @@ not harvest secrets** — OAuth and token entry stay with the developer.
 
 | Tool named | MCP server | Setup |
 |------------|-----------|-------|
-| Jira / Confluence / Bitbucket | Atlassian (official) | `claude mcp add --transport http atlassian https://mcp.atlassian.com/v1/sse` then `/mcp` to authenticate in-browser |
-| GitHub | GitHub (official) | `claude mcp add --transport http github https://api.githubcopilot.com/mcp/` then `/mcp` to authenticate |
-| GitLab | GitLab (official) | `claude mcp add --transport http gitlab https://mcp.gitlab.com/` then `/mcp` to authenticate (PAT or OAuth) |
-| Linear | Linear (official) | `claude mcp add --transport http linear https://mcp.linear.dev/` then provide an API key |
-| Azure DevOps | No official MCP server yet | Skip — the `az` CLI / `az repos` covers most needs. Check the MCP directory for a community server if needed. |
+| Jira / Confluence / Jira Service Management / Bitbucket / Compass | Atlassian (official, one server) | `claude mcp add --transport http atlassian https://mcp.atlassian.com/v2/mcp` then `/mcp` to sign in (OAuth) |
+| GitHub | None — use the `gh` CLI | Run `gh auth status`. If it isn't signed in, the developer runs `gh auth login` in their own terminal |
+| GitLab | GitLab (official, built into GitLab) | `claude mcp add --transport http gitlab https://gitlab.com/api/v4/mcp` (self-managed: `https://<host>/api/v4/mcp`) then `/mcp` to sign in |
+| Azure DevOps | Microsoft (official, local) | `claude mcp add azure-devops -- npx -y @azure-devops/mcp <organization>` — needs Node.js. The hosted `mcp.dev.azure.com` server doesn't support Claude Code yet |
 
-For project-scoped servers, prefer a committed `.mcp.json` at the repo root so the whole team shares
-the config (each member still authenticates individually via `/mcp`):
+**Atlassian is one server.** Jira, Confluence, Jira Service Management, Bitbucket, and Compass all go
+through Atlassian's single official server. Add it once, named `atlassian`, however many Atlassian
+products the developer names. Never add separate `jira` / `confluence` servers, and don't substitute a
+community Atlassian server. If an existing config points at `https://mcp.atlassian.com/v1/sse`, it's
+dead (SSE was retired 30 June 2026) — offer to remove it and add the v2 server instead.
+
+**GitHub uses `gh`, not MCP.** Don't add a GitHub MCP server or ask for a personal access token. If
+an existing config has a `github` MCP server, mention that `gh` covers it and offer to remove it.
+
+Ask which scope the developer wants:
+- **Project** (`--scope project`) — writes `.mcp.json` at the repo root; commit it so the team shares
+  the config. Never put a literal token in it — reference an environment variable instead, e.g.
+  `"headers": { "Authorization": "Bearer ${API_TOKEN}" }`.
+- **User** (`--scope user`) — just this developer, every project.
+- **Local** (no flag, the default) — just this developer, this project only.
 
 ```json
 {
@@ -114,7 +127,9 @@ the config (each member still authenticates individually via `/mcp`):
 For each MCP the developer wants:
 1. Print the exact `claude mcp add …` command (or the `.mcp.json` entry).
 2. State what credentials they must gather (API key, OAuth app, PAT) and where to get them.
-3. Offer to run the `claude mcp add` command for them, or to write/update `.mcp.json`.
+3. Offer to run the `claude mcp add` command for them, or to write/update `.mcp.json`. For a
+   token-based server, the developer exports the token variable in their own shell first — never ask
+   them to paste a token into the chat.
 4. Remind them to run `/mcp` afterwards to authenticate, and that credentials are never committed.
 
 Set `has_mcp` and `{{MCP_SERVERS}}` if any were configured. Verify server URLs/availability against
@@ -135,15 +150,20 @@ current docs if anything looks stale — MCP offerings change.
 ## Step 8 — Suggest plugins
 
 Based on the detected stack, recommend Claude Code plugins (`{{SUGGESTED_PLUGINS}}` and a closing
-message). See `docs/plugins.md` in the team-setup repo for the full list. Rough mapping:
+message). `install.sh` already installs the team set (`superpowers`, `feature-dev`,
+`frontend-design`, `caveman`, `claude-mem`) — run `claude plugin list` to see what's there and
+suggest only what's missing. Rough mapping (all from the `claude-plugins-official` marketplace
+unless noted):
 
 - Always useful: `superpowers` (skills framework, planning/TDD/debugging discipline)
 - Feature work in any codebase: `feature-dev`
 - Has a frontend / does UI work: `frontend-design`
 - Calls LLMs / uses Langfuse: `langfuse`
-- Wants persistent cross-session memory: `claude-mem`
+- Wants persistent cross-session memory: `claude-mem` (`thedotmack` marketplace)
 
-Only suggest — installing is the developer's choice.
+Give each suggestion with its install command, e.g.
+`claude plugin install langfuse@claude-plugins-official`. Only suggest — installing is the
+developer's choice.
 
 ## Step 9 — Summary
 

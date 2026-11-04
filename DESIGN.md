@@ -37,8 +37,9 @@ natural fit for a Claude setup, no extra tooling. It:
 - asks what code can't reveal — branching model, deployment, and a free-text "what are you building?"
   for domain context;
 - runs an **MCP setup session** — for each tool the developer uses that has an MCP server (Atlassian,
-  GitHub, GitLab, Linear), it prints the setup command and what credentials to gather. It guides; it
-  never harvests secrets.
+  GitLab, Azure DevOps), it prints the setup command and what credentials to gather. GitHub goes
+  through the `gh` CLI instead — no MCP server, no personal access token. It guides; it never
+  harvests secrets.
 
 ### Claude stays on a leash
 

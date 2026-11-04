@@ -71,6 +71,12 @@ of `~/.claude/CLAUDE.md`: a rule that Claude *should* follow becomes a rule the 
 see. Configure them in `settings.json` (`~/.claude/settings.json` for global, `.claude/settings.json`
 for a project).
 
+Two details trip people up:
+
+- **`timeout` is in seconds**, not milliseconds.
+- **`systemMessage` is shown to you, not to Claude.** To give *Claude* context, a SessionStart hook
+  prints plain text to stdout; other events return `hookSpecificOutput.additionalContext`.
+
 ### Pattern A — SessionStart: surface the standards every session
 
 ```json
@@ -81,8 +87,8 @@ for a project).
         "hooks": [
           {
             "type": "command",
-            "command": "printf '{\"systemMessage\":\"Before writing code, read the applicable standards in ~/.claude/skills/. Plan first. No auto-accept edits. No autonomous runs.\"}'",
-            "timeout": 5000
+            "command": "echo 'Before writing code, read the applicable standards in ~/.claude/skills/. Plan first. No auto-accept edits. No autonomous runs.'",
+            "timeout": 10
           }
         ]
       }
@@ -104,8 +110,8 @@ A hook can inspect the file path being edited and inject the relevant standard:
         "hooks": [
           {
             "type": "command",
-            "command": "jq -r '.tool_input.file_path // \"\"' | { read -r f; case \"$f\" in *.py) printf '{\"systemMessage\":\"Follow ~/.claude/skills/coding-standards.skill.md\"}' ;; *.ts|*.tsx) printf '{\"systemMessage\":\"Follow ~/.claude/skills/frontend-coding-standards.skill.md\"}' ;; */prompts/*.md) printf '{\"systemMessage\":\"Follow ~/.claude/skills/prompt-engineering-standards.skill.md\"}' ;; esac; }",
-            "timeout": 5000
+            "command": "jq -r '.tool_input.file_path // \"\"' | { read -r f; case \"$f\" in *.py) s=coding-standards ;; *.ts|*.tsx) s=frontend-coding-standards ;; */prompts/*.md) s=prompt-engineering-standards ;; *) exit 0 ;; esac; printf '{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"additionalContext\":\"Follow ~/.claude/skills/%s.skill.md\"}}' \"$s\"; }",
+            "timeout": 10
           }
         ]
       }
@@ -125,8 +131,8 @@ A hook can inspect the file path being edited and inject the relevant standard:
         "hooks": [
           {
             "type": "command",
-            "command": "printf '{\"systemMessage\":\"Planning: read the architecture standards in ~/.claude/skills/ before designing. Every plan needs Error Handling Design, a Pre-Feature Failure Checklist, and a Logging Plan.\"}'",
-            "timeout": 5000
+            "command": "printf '{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"additionalContext\":\"Planning: read the architecture standards in ~/.claude/skills/ before designing. Every plan needs Error Handling Design, a Pre-Feature Failure Checklist, and a Logging Plan.\"}}'",
+            "timeout": 10
           }
         ]
       }
@@ -145,8 +151,8 @@ A hook can inspect the file path being edited and inject the relevant standard:
         "hooks": [
           {
             "type": "command",
-            "command": "<your unit test command>; test $? -eq 0 || { echo 'TESTS FAILED — fix before finishing.'; exit 1; }",
-            "timeout": 120000
+            "command": "jq -e '.stop_hook_active' >/dev/null && exit 0; <your unit test command> >/dev/null 2>&1 || { echo 'Unit tests are failing - fix them before finishing.' >&2; exit 2; }",
+            "timeout": 300
           }
         ]
       }
@@ -155,8 +161,15 @@ A hook can inspect the file path being edited and inject the relevant standard:
 }
 ```
 
-`/project-init` can scaffold a project-level `.claude/settings.json` with the test command filled in.
-Adjust matchers and commands to your stack — these are patterns, not fixed config.
+- **Exit code 2** sends stderr back to Claude and keeps it working. Any other non-zero exit is only
+  shown to you — Claude stops anyway.
+- **`stop_hook_active`** is true when Claude is already continuing because of a Stop hook. The
+  check gives Claude one retry instead of looping on a failure it can't fix.
+- **Stop fires at the end of every turn**, including plain Q&A — keep the command fast (unit tests
+  only).
+
+Put this in the project's `.claude/settings.json` with that project's test command. Adjust matchers
+and commands to your stack — these are patterns, not fixed config.
 
 ### Why hooks matter for a team
 

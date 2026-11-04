@@ -1,30 +1,6 @@
 {
   "permissions": {
     "defaultMode": "plan",
-    "disableBypassPermissionsMode": "disable",
-    "allow": [],
-    "ask": [],
-    "deny": []
-  },
-  "extraKnownMarketplaces": {
-    "caveman": {
-      "source": {
-        "source": "github",
-        "repo": "JuliusBrussee/caveman"
-      }
-    },
-    "thedotmack": {
-      "source": {
-        "source": "github",
-        "repo": "thedotmack/claude-mem"
-      }
-    }
-  },
-  "enabledPlugins": {
-    "superpowers@claude-plugins-official": true,
-    "feature-dev@claude-plugins-official": true,
-    "frontend-design@claude-plugins-official": true,
-    "caveman@caveman": true,
-    "claude-mem@thedotmack": true
+    "disableBypassPermissionsMode": "disable"
   }
 }
