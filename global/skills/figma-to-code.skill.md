@@ -33,6 +33,10 @@ Pull the design context for the node (the Figma MCP server's primary tool return
 and contextual hints). The hints vary with the designer's setup — Code Connect snippets, component
 docs links, design tokens as CSS variables, or raw hex + absolute positioning.
 
+Read calls are metered — the free Starter plan and View/Collab seats get 20 a month. Ask for a link
+to the specific frame, not the whole file; fetch each node once and work from that result; don't
+re-fetch to double-check.
+
 ### 2. Audit what already exists — before writing anything
 - Is there already a primitive for this (button, card, input, modal)? Use it or extend it. Never
   hand-roll a primitive that exists.

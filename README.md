@@ -131,8 +131,8 @@ Topics on offer:
 - **Standards skills** — coding, architecture, prompt engineering, LLM integration
 - **`/project-init`** — what it asks, what it writes, when to re-run it
 - **Plugins** — the team plugin set and how `install.sh` installs it
-- **MCP servers** — Atlassian (one server for Jira, Confluence, …), GitLab, Azure DevOps; GitHub
-  goes through the `gh` CLI
+- **MCP servers** — Atlassian (one server for Jira, Confluence, …), GitLab, Azure DevOps, Figma's
+  plan limits; GitHub goes through the `gh` CLI
 - **Settings & guardrails** — plan-mode default, bypass disabled, enterprise overrides
 - **Customising / forking** — how to adapt for your team
 - **Free-form** — ask anything; the skill reads the files and answers
@@ -151,7 +151,8 @@ someone new to the package.
 4. **"What are you building?"** — free text → a `Project Context` section so Claude has domain
    context, not just stack facts.
 5. **MCP setup session** — for each tool you named that has an MCP server, prints the exact setup
-   command and what credentials to gather. See `docs/mcp-servers.md`.
+   command and what credentials to gather. Asks about Azure DevOps and Figma when the repo looks
+   like it uses them. See `docs/mcp-servers.md`.
 6. **Writes `.claude/CLAUDE.md`** — the template resolved for your project, and suggests stack-
    relevant plugins.
 
@@ -160,8 +161,9 @@ someone new to the package.
 - `docs/plugins.md` — the Claude Code plugins worth knowing about, with honest "when to use it".
   `install.sh` installs the team plugins (`superpowers`, `feature-dev`, `frontend-design`,
   `caveman`, `claude-mem`) with the `claude plugin` CLI.
-- `docs/mcp-servers.md` — connecting Claude to Atlassian (Jira, Confluence, …), GitLab, and Azure
-  DevOps. GitHub goes through the `gh` CLI instead of an MCP server.
+- `docs/mcp-servers.md` — connecting Claude to Atlassian (Jira, Confluence, …) and GitLab, plus
+  Azure DevOps and Figma per project via `/project-init`, and what each Figma plan allows. GitHub
+  goes through the `gh` CLI instead of an MCP server.
 
 ## Customising
 

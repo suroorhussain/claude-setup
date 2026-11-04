@@ -42,6 +42,25 @@ Generates distinctive, production-grade UI — avoids the generic-AI-frontend lo
 project has a frontend or you do UI work. Pairs with the `figma-ux-designer` and `figma-to-code`
 skills in this repo.
 
+### `figma`
+Figma's official plugin — connects Claude to Figma's remote MCP server and adds Figma's own skills.
+Give Claude a Figma link and it can read the frame, its components, and its variables; on a paid
+plan it can also write to the canvas. Pairs with the `figma-to-code` and `figma-ux-designer` skills
+in this repo.
+
+It's installed **per project**, not with the team set: `/project-init` asks whether the project's
+designs live in Figma and installs it there, so repos without Figma designs don't load it. To
+install it by hand, run one of these from the repo root:
+
+```bash
+claude plugin install figma@claude-plugins-official --scope local    # just you
+claude plugin install figma@claude-plugins-official --scope project  # the team, via .claude/settings.json
+```
+
+Then run `/plugin`, select `figma` on the **Installed** tab, and sign in through the browser. How
+much you can use it depends on your Figma plan — the free plan allows 20 reads a month. See
+[Figma plan limits](mcp-servers.md#figma-plan-limits).
+
 ### `langfuse`
 Interact with Langfuse (LLM tracing/observability/prompt registry) and its docs from inside Claude
 Code. Install if the project calls LLMs and uses Langfuse — see

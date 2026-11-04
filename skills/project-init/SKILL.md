@@ -109,7 +109,22 @@ dead (SSE was retired 30 June 2026) — offer to remove it and add the v2 server
 **GitHub uses `gh`, not MCP.** Don't add a GitHub MCP server or ask for a personal access token. If
 an existing config has a `github` MCP server, mention that `gh` covers it and offer to remove it.
 
-Ask which scope the developer wants:
+**Azure DevOps is per project — ask.** It isn't installed globally. If the remote is on
+`dev.azure.com` / `visualstudio.com`, the repo has `azure-pipelines.yml`, or the developer picked
+Azure Boards, ask: *"Install the Azure DevOps MCP server for this project?"* If yes, use project or
+local scope — never `--scope user`, because the server is bound to one organization. If no, Claude
+still has the `az` CLI.
+
+**Figma is per project — ask.** It isn't installed globally. If the project has a frontend or the
+developer mentions Figma, ask: *"Do this project's designs live in Figma?"* If yes, install Figma's
+plugin — it bundles the MCP server and Figma's own skills — from the target repo's root, at the scope
+the developer picks: `claude plugin install figma@claude-plugins-official --scope local` (just them)
+or `--scope project` (the team, via `.claude/settings.json` — commit it). Then they run `/plugin`,
+select `figma` on the **Installed** tab, and sign in. Tell them usage depends on their Figma seat:
+the free Starter plan and View/Collab seats get 20 reads a month, paid Dev/Full seats 200+ a day.
+Don't also add a `figma` MCP server — the plugin provides it.
+
+Ask which scope the developer wants (Azure DevOps: project or local only):
 - **Project** (`--scope project`) — writes `.mcp.json` at the repo root; commit it so the team shares
   the config. Never put a literal token in it — reference an environment variable instead, e.g.
   `"headers": { "Authorization": "Bearer ${API_TOKEN}" }`.
@@ -157,7 +172,7 @@ unless noted):
 
 - Always useful: `superpowers` (skills framework, planning/TDD/debugging discipline)
 - Feature work in any codebase: `feature-dev`
-- Has a frontend / does UI work: `frontend-design`
+- Has a frontend / does UI work: `frontend-design` (Figma is handled in Step 6)
 - Calls LLMs / uses Langfuse: `langfuse`
 - Wants persistent cross-session memory: `claude-mem` (`thedotmack` marketplace)
 
@@ -170,7 +185,7 @@ developer's choice.
 Tell the developer:
 - Where the file was written (`.claude/CLAUDE.md`)
 - A one-line summary of the key rules that were conditioned in (VCS, issue tracker, branching, CI)
-- Which MCP servers were set up and that they still need to `/mcp` authenticate
+- Which MCP servers were set up and that they still need to `/mcp` authenticate (Figma: `/plugin`)
 - Which plugins you suggested
 - That they should review `.claude/CLAUDE.md`, edit anything that's not quite right, and commit it
 

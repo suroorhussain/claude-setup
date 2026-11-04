@@ -320,6 +320,10 @@ Pattern: component/element/modifier
 4. `use_figma` — execute design operations
 5. `get_screenshot` — verify visual output before finalizing
 
+Writing to the canvas needs a paid Figma plan (a Full seat to write outside drafts). On the free
+Starter plan, reads are capped at 20 a month and there's no `use_figma` — if a write tool is
+missing, say so and give the design as a spec instead of retrying.
+
 ---
 
 ## 10. COMMON ANTI-PATTERNS TO AVOID
