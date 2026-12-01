@@ -92,7 +92,7 @@ claude-team-setup/
 ## What the global layer gives you
 
 - **`global/CLAUDE.md`** — the operating contract (plan first, confirm before acting, evidence before
-  assertions, read the docs first) plus quick-reference coding and architecture standards.
+  assertions, read the docs first) plus a quick reference of the architecture standards.
 - **The standards skills** — deep references Claude reads before writing code:
   - `coding-standards` / `frontend-coding-standards` — formatting, naming, structure, testing
   - `architecture-standards` / `frontend-architecture-standards` — layer rules, error handling,

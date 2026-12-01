@@ -69,7 +69,7 @@ principles are language-agnostic and the examples are purely illustrative.
 ## Structure
 
 ```
-global/CLAUDE.md            operating contract + quick-reference standards   → ~/.claude/CLAUDE.md
+global/CLAUDE.md            operating contract + architecture quick ref      → ~/.claude/CLAUDE.md
 global/skills/*             deep standards references                        → ~/.claude/skills/
 skills/project-init/        the interview skill + the conditional template   → ~/.claude/skills/
 settings/settings.json.template   harness guardrails
