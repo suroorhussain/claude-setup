@@ -45,7 +45,7 @@ flags change that:
 
 | Flag | Effect on an existing `settings.json` |
 |------|---------------------------------------|
-| `--merge-settings` | Forces the plan-first guardrails (`defaultMode: plan`, bypass disabled) into it. Keeps everything else, including your allow/ask/deny rules. Needs `jq`. |
+| `--merge-settings` | Forces the plan-first guardrails (`defaultMode: plan`, bypass disabled) into it, and adds the template's `env` defaults you haven't set (`CLAUDE_MEM_TELEMETRY=0`, claude-mem telemetry off). Keeps everything else, including your allow/ask/deny rules and your own `env` values. Needs `jq`. |
 | `--overwrite-settings` | Replaces the file with the template (the old one is backed up). |
 
 Then, **inside any repository**:

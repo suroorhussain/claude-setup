@@ -2,5 +2,8 @@
   "permissions": {
     "defaultMode": "plan",
     "disableBypassPermissionsMode": "disable"
+  },
+  "env": {
+    "CLAUDE_MEM_TELEMETRY": "0"
   }
 }

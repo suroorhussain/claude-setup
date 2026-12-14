@@ -66,8 +66,9 @@ Installs the global CLAUDE.md, the skills, and the team plugins (via the claude 
 
 An existing ~/.claude/settings.json is left untouched unless you pass:
   --merge-settings      force the plan-first guardrails (defaultMode=plan, bypass disabled)
-                        into it, keeping everything else, including your allow/ask/deny
-                        rules. Needs jq.
+                        into it and add the template's env defaults you haven't set
+                        (claude-mem telemetry off), keeping everything else, including your
+                        allow/ask/deny rules and your own env values. Needs jq.
   --overwrite-settings  replace it with the template (the old one is backed up)
 EOF
 }
@@ -112,30 +113,32 @@ done
 head "settings.json"
 SETTINGS="${CLAUDE_DIR}/settings.json"
 TEMPLATE="${REPO_DIR}/settings/settings.json.template"
-# template scalars (defaultMode, disableBypassPermissionsMode) win; template lists are added to yours
+# template permission scalars (defaultMode, disableBypassPermissionsMode) win; template lists are
+# added to yours; template env vars are added only where you haven't set them, so your values win
 GUARDRAIL_MERGE='
   .[0] as $cur | .[1] as $tpl | $cur
   | .permissions = (($cur.permissions // {})
       + ($tpl.permissions | with_entries(select(.value | type != "array"))))
   | reduce ($tpl.permissions | to_entries[] | select(.value | type == "array") | .key) as $k (.;
       .permissions[$k] = (($cur.permissions[$k] // [])
-        + ($tpl.permissions[$k] - ($cur.permissions[$k] // []))))'
+        + ($tpl.permissions[$k] - ($cur.permissions[$k] // []))))
+  | if $tpl.env then .env = ($tpl.env + ($cur.env // {})) else . end'
 if [ -L "${SETTINGS}" ]; then
   say "settings.json is a symlink — leaving it alone. To apply the plan-first guardrails,"
   say "merge this into the file it points to by hand:"
   printf '\n'; sed 's/^/      /' "${TEMPLATE}"; printf '\n'
 elif [ ! -e "${SETTINGS}" ]; then
   cp "${TEMPLATE}" "${SETTINGS}"
-  say "installed settings.json (plan-mode default, bypass disabled)"
+  say "installed settings.json (plan-mode default, bypass disabled, claude-mem telemetry off)"
 elif [ "${SETTINGS_FLAG}" = "--overwrite-settings" ]; then
   backup "${SETTINGS}"
   cp "${TEMPLATE}" "${SETTINGS}"
-  say "replaced settings.json with the template (plan-mode default, bypass disabled)"
+  say "replaced settings.json with the template (plan-mode default, bypass disabled, claude-mem telemetry off)"
 elif [ "${SETTINGS_FLAG}" = "--merge-settings" ]; then
   if merged="$(jq -s "${GUARDRAIL_MERGE}" "${SETTINGS}" "${TEMPLATE}")" && [ -n "${merged}" ]; then
     backup "${SETTINGS}"
     printf '%s\n' "${merged}" > "${SETTINGS}"
-    say "merged the plan-first guardrails into your settings.json (everything else kept)"
+    say "merged the plan-first guardrails and missing env defaults into your settings.json (everything else kept)"
   else
     say "jq merge failed — is ~/.claude/settings.json valid JSON? Merge this in by hand:"
     printf '\n'; sed 's/^/      /' "${TEMPLATE}"; printf '\n'
