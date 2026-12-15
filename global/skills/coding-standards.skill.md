@@ -24,7 +24,7 @@ Before writing any code, understand:
 - How might the project be extended or updated in the future?
 
 ### 2. Clean Code From the Get Go
-Never merge poorly written code. Write the best code possible in the first pull request. Leave the code base better than you found it. **"Later equals never"** - LeBlanc's Law.
+Never merge poorly written code. Write the best code possible in the first pull request: **"Later equals never"** - LeBlanc's Law. This applies to the code your change writes or touches. Don't change code the task doesn't need; raise an improvement you notice elsewhere as a follow-up instead of adding it to the diff.
 
 ### 3. Be Consistent
 Match the existing code style in the file you're editing. If they use spaces around operators, you should too. If their comments have boxes, yours should too.
@@ -131,8 +131,8 @@ Implement pre-commit hooks that run:
 
 ### Modules
 - Wrap functions or classes related to a single concept
-- **Guideline: Rarely exceed 100 lines of code**
-- If a module exceeds 100 lines, ask: "Is this doing too many things?"
+- **Readability sets a module's size, not a line count.** Type hints and the formatter spread code over more lines, so a count measures formatting as much as content.
+- Split a module when its length makes it hard to read: it mixes unrelated responsibilities, or a change would add one more job to a module that already does several. Split by responsibility, and say which functions move where.
 
 ### Classes
 
@@ -245,7 +245,7 @@ def process_order(order: dict) -> None:
 
 ### Function Length
 - **Guideline: ~10 instructions, 3 decisions**
-- Question any function exceeding this in PRs
+- The linter enforces the upper limit (20 statements, 6 branches). Below that, judge a function by whether it reads as one thing, not by its count
 - Shorter functions = easier to understand, easier to test
 
 ### Avoid Close Coupling
@@ -529,8 +529,7 @@ def calc(e):  # What does this calculate? What is e?
 - **Functions should do ONE thing**
 - Do it well, do it only
 - Avoid side effects (hidden functionality)
-- **~100 lines maximum** (guideline)
-- If long function works but is hard to modify, break it up
+- If a long function is hard to read or to modify, break it up. Its line count alone is not the reason
 
 ## Versioning
 
@@ -572,7 +571,7 @@ Before committing code, verify:
 - [ ] All functions have type hints
 - [ ] Function names reveal intent
 - [ ] No functions exceed ~10 instructions or 3 decisions
-- [ ] No modules exceed ~100 lines (without good reason)
+- [ ] No module mixes unrelated responsibilities (length alone is not a reason to split)
 - [ ] Tests written for new functionality
 - [ ] No commented-out code
 - [ ] No global variables (only constants)

@@ -22,7 +22,7 @@ Before writing any code, understand:
 - How will it be tested?
 
 ### 2. Clean Code From the Get Go
-Never merge poorly written code. Write the best code possible in the first pull request. Leave the codebase better than you found it. **"Later equals never"** — LeBlanc's Law.
+Never merge poorly written code. Write the best code possible in the first pull request: **"Later equals never"** — LeBlanc's Law. This applies to the code your change writes or touches. Don't change code the task doesn't need; raise an improvement you notice elsewhere as a follow-up instead of adding it to the diff.
 
 ### 3. Be Consistent
 Match the existing code style in the file you're editing. If the codebase uses function declarations, use function declarations. If it uses CSS custom properties, use CSS custom properties.
@@ -99,7 +99,6 @@ export default [
       'max-params': ['error', 5],              // PLR: max function parameters
       'max-statements': ['error', 20],         // PLR: max statements per function
       'max-depth': ['error', 4],               // PLR: max nesting depth
-      'max-lines-per-function': ['warn', { max: 50, skipBlankLines: true, skipComments: true }],
 
       // Code quality
       'no-console': 'error',                   // T20: no console statements
@@ -171,7 +170,6 @@ export default [
 - `@typescript-eslint/explicit-function-return-type` set to error — all functions must declare return types
 - `@typescript-eslint/consistent-type-definitions` enforces `interface` for object shapes
 - `complexity` max 6, `max-params` 5, `max-statements` 20, `max-depth` 4 — matching Python ruff thresholds
-- `max-lines-per-function` warn at 50 lines — matches ~50 lines of logic guideline
 - `eqeqeq` strict equality, `no-nested-ternary`, `no-else-return` — code quality
 - `no-warning-comments` warns on TODO/FIXME/HACK — fix them, don't leave them
 - `no-undef` disabled — TypeScript handles undefined variable checking
@@ -239,8 +237,8 @@ class UserCard extends React.Component { ... }
 ```
 
 ### Component Size
-- **Guideline: ~50 lines of logic** (excluding JSX template)
-- If a component exceeds ~100 total lines, extract sub-components or hooks
+- **Readability sets a component's size, not a line count.**
+- Extract a sub-component or a hook when a component mixes unrelated concerns (data fetching, state logic and layout in one body), so a reader works through unrelated code to follow one change
 - Each component file should contain **one exported component**
 - Helper components in the same file are acceptable if small and only used there
 
@@ -782,7 +780,7 @@ Before committing code, verify:
 - [ ] No inline comments describing what code does
 - [ ] No commented-out code
 - [ ] No duplicate utility functions across files
-- [ ] Component files are under ~100 lines
+- [ ] No component mixes unrelated concerns (length alone is not a reason to split)
 - [ ] Functions have 10 instructions or fewer
 - [ ] Custom hooks extracted for reused stateful logic
 - [ ] Error states handled and displayed to user
@@ -874,7 +872,7 @@ When Claude Code writes React/TypeScript frontend code, it should:
 
 1. **Think architecture first** — understand component responsibility before coding
 2. **Write clean code immediately** — no technical debt
-3. **Keep components small** — ~50 lines of logic, extract when larger
+3. **Keep components readable** — extract a sub-component or a hook when one mixes unrelated concerns, not at a line count
 4. **Use strict TypeScript** — no `any`, typed props, typed events
 5. **Extract reusable logic** — hooks for state, utils for pure functions
 6. **Remove all console statements** — never ship debug logging

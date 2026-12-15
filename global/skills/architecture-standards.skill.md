@@ -38,6 +38,8 @@ project genuinely has async orchestration or AI logic — don't add empty layers
 
 2. **Inner layers get plain data, not ORM models**: Agents and Domain receive and return plain data
    containers (`@dataclass` or equivalent). The service layer converts between ORM and domain.
+   A project may agree a named exception with its reviewers where it makes the code easier to read.
+   It is written in the project's CLAUDE.md, and the rule stays the default everywhere else.
 
 3. **Protocols over ABCs**: All cross-layer interfaces use structural typing (`typing.Protocol`). No
    abstract base classes for service/repository contracts.
@@ -80,7 +82,7 @@ When in doubt, don't extract. In-repo coupling is easier to change than cross-re
 
 | Signal | Threshold | Action |
 |--------|-----------|--------|
-| Too large | > 100 lines | Split by responsibility |
+| Too large | Mixes unrelated responsibilities, so a reader works through unrelated code to follow one change | Split by responsibility. A line count alone is never the signal |
 | Too small | < 15 lines, single function | Merge into related module |
 | Too flat | > 8 modules in one package | Sub-packages by concept |
 | Too deep | > 3 nesting levels | Flatten |
@@ -148,7 +150,7 @@ except Exception as exc:
 try:
     await self._files.write(file.id, data)
 except StorageClientError as exc:
-    logger.error("storage write failed: %s file=%s", exc, file.id)
+    logger.exception("Storage write failed: file=%s", file.id)
     raise StorageError(file.id) from exc
 ```
 
@@ -321,6 +323,13 @@ logger = logging.getLogger(__name__)
 | WARNING | Retryable failure, degradation | "Storage timeout, retrying (attempt 2/3)", "Subscriber disconnected" |
 | ERROR | Operation failed permanently | "External API failed: {exc}", "File not found: {id}" |
 
+### Logging a caught exception
+
+- Inside an `except` block, log with `logger.exception`: it keeps the traceback, and `logger.error` drops it.
+- Outside an `except` block, use `logger.error`. `logger.exception` there logs `NoneType: None`.
+- A handled, expected condition (a retry about to happen, a translated 404) is a `logger.warning` with no traceback.
+- Use `logger.error` inside `except` only when the traceback is left out on purpose, and say why.
+
 ### Log at boundaries
 
 - **Entry**: "Starting job for {entity_id}"
@@ -341,7 +350,7 @@ Always include entity IDs in log messages:
 
 ```python
 logger.info("Job complete: entity=%s parent=%s", entity.id, entity.parent_id)
-logger.error("Upload failed: entity=%s error=%s", entity.id, exc)
+logger.exception("Upload failed: entity=%s", entity.id)  # inside an except block
 ```
 
 ## Pre-Feature Failure Checklist
@@ -365,7 +374,7 @@ Before implementing any feature that involves IO, answer:
 - [ ] API publishes events; pipeline subscribes
 - [ ] Each layer translates errors from below
 - [ ] Config injected, not read from the environment in inner layers
-- [ ] Modules under ~100 lines
+- [ ] No module mixes unrelated responsibilities
 - [ ] Splitting justified by independent concerns, not file size
 - [ ] No premature library extraction (3 criteria)
 - [ ] Import-linter contracts enforce boundaries
