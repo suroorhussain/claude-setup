@@ -200,6 +200,9 @@ Infrastructure exceptions (storage-client errors, ORM errors) never leak to API 
   cleanup.
 - **Idempotent operations**: confirm endpoints, event handlers, and retry-able jobs must be safe to
   call multiple times.
+- **A check and the write it guards are one statement**, or they run under a row lock. A lookup
+  followed by a write leaves a gap that another request can get into. Where the two-step form is
+  kept on purpose, raise it with the user and say so next to the code.
 
 ### Rule 6: Cross-cutting concerns live at the lowest layer that knows the fact — never at the caller
 
@@ -306,6 +309,22 @@ def render(notification: Notification) -> Node:
 **Test when reviewing code**: count the places that must change to add one new variant. If > 1, push
 the variance into data.
 
+### Rule 8: Refuse before the stream opens or the task is queued
+
+A streaming response can't change its status once it has started, and a queued task has no caller
+left to answer. A streaming or queued route therefore validates its input in the request schema or
+in a dependency, before the stream opens or the task is queued. An error raised inside a stream
+generator reaches the client as an empty 200. A refusal that depends on stored state (a 404, a 409)
+needs a non-streaming route.
+
+### Rule 9: Value rules live in the service that owns the data
+
+In a chain of services, every service checks types and shape, so a malformed id or a missing field
+is refused at the first hop. Value rules (lengths, bounds, non-empty) live only in the service that
+owns the data. The other services forward the call and relay the owner's 4xx. They copy no limits:
+a copied bound drifts the first time the owner moves it. A rule that a forwarding service owns
+itself stays in that service.
+
 ## Logging Strategy
 
 ### Every service module has a logger
@@ -323,11 +342,19 @@ logger = logging.getLogger(__name__)
 | WARNING | Retryable failure, degradation | "Storage timeout, retrying (attempt 2/3)", "Subscriber disconnected" |
 | ERROR | Operation failed permanently | "External API failed: {exc}", "File not found: {id}" |
 
+### Refusals
+
+- A refusal the caller is expected to cause logs at INFO: a 404 for an id the user supplied, a 409
+  for an action repeated too late. Any other 4xx logs at WARNING.
+- A 404 or 409 that isn't routine for that caller stays at WARNING. A service that is a route's only
+  caller has no reason to ask for a row that doesn't exist.
+- **One layer logs an event.** The layers above it don't log it again.
+
 ### Logging a caught exception
 
 - Inside an `except` block, log with `logger.exception`: it keeps the traceback, and `logger.error` drops it.
 - Outside an `except` block, use `logger.error`. `logger.exception` there logs `NoneType: None`.
-- A handled, expected condition (a retry about to happen, a translated 404) is a `logger.warning` with no traceback.
+- A handled, expected condition is logged with no traceback: a retry about to happen at WARNING, a refusal at the level given under Refusals.
 - Use `logger.error` inside `except` only when the traceback is left out on purpose, and say why.
 
 ### Log at boundaries
@@ -342,7 +369,7 @@ logger = logging.getLogger(__name__)
 - User content (privacy)
 - API keys, tokens, passwords
 - Full request/response bodies — log IDs and status codes
-- Expected 404s on read operations (noisy)
+- An expected 404 above INFO (see Refusals)
 
 ### Structured context
 
@@ -352,6 +379,10 @@ Always include entity IDs in log messages:
 logger.info("Job complete: entity=%s parent=%s", entity.id, entity.parent_id)
 logger.exception("Upload failed: entity=%s", entity.id)  # inside an except block
 ```
+
+- Where the project's log formatter carries context fields (`extra`), entity IDs go there. Check
+  that the formatter prints them before moving an ID out of the message text.
+- Don't wrap a value that may be `None` in `str()`: it logs the literal `"None"`.
 
 ## Pre-Feature Failure Checklist
 

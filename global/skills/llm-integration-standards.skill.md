@@ -218,6 +218,15 @@ New pipeline capabilities should be backwards compatible wherever practical:
 5. **Throttle enqueues** — space out enqueued jobs (e.g. a `--delay` flag) to stay within API rate
    limits
 
+## Testing LLM Code
+
+- Tests that call a live model are part of the suite. Never turn a red run green by deselecting or
+  skipping them. A skip for missing credentials ends when the credentials exist.
+- A live test is flaky when it asserts the route the agents took. Assert what must hold whichever
+  route they take.
+- A prompt change is checked by replaying stored real inputs. See the Evaluation section of
+  `prompt-engineering-standards.skill.md`.
+
 ## Pre-Implementation Checklist
 
 Before writing any LLM integration code:

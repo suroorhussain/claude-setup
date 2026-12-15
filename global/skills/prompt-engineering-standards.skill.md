@@ -283,6 +283,10 @@ When no evaluation dataset exists yet, prompt changes must be:
 - Reviewed by reading the full composed prompt end-to-end for contradictions
 - Verified that the output structure matches the schema
 - Checked that the reasoning field explains decisions coherently
+- Replayed against stored real inputs where they exist: the rows a previous stage really produced,
+  not hand-written ones. Commit the inputs you use as fixtures, so the next change can replay them
+- When the edit removes content from a prompt, run it both ways on the same inputs, with and without
+  the content, before the content goes
 
 This is a stopgap. Building the dataset is a priority.
 
@@ -304,6 +308,8 @@ This is a stopgap. Building the dataset is a priority.
 | Assume the LLM remembers prior calls | Each call is stateless | Provide all necessary context every time |
 | Add complexity to prompt to compensate for model | Fragile, hard to maintain | Use a more capable model instead |
 | Chain self-correction without evaluating the cost | Multiplies latency and tokens | Only chain when the quality gain is measurable |
+| Add a section without re-reading the assembled prompt | The section can land where an earlier line says the request comes next | Read the composed prompt in order after every addition |
+| A formatting instruction that demands a part the data may not hold | The model invents the part to satisfy the format | Make the part conditional on the data holding it |
 
 ## Pre-Prompt Checklist
 

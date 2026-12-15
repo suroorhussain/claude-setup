@@ -11,6 +11,8 @@ This skill ensures Claude Code adheres to the project's coding standards when wr
 
 The goal is to write well-tested, easy-to-understand code with minimal cognitive load that is easily extensible and maintainable. Write simple code that altogether achieves complex behaviors.
 
+**Readability comes first.** When two ways of writing something both work, pick the one that is easier to read. Simple beats clever. Where complexity is needed, put it behind a well-named function or class, so the caller reads the name and not the mechanism. Maintainability follows from readability.
+
 ## Golden Rules
 
 ### 1. Architecture First
@@ -28,6 +30,8 @@ Never merge poorly written code. Write the best code possible in the first pull 
 
 ### 3. Be Consistent
 Match the existing code style in the file you're editing. If they use spaces around operators, you should too. If their comments have boxes, yours should too.
+
+Lay parallel things out the same way. The test folders mirror the source folders. Sibling layers use the same file split. A set of shared definitions moves together or stays together.
 
 ## Automation Standards
 
@@ -482,11 +486,29 @@ if count == 0:  # Don't use "if not count" for integers
 - Focus on testing a simple concept per test
 - Use few assert statements per test
 
+### Tests That Prove Something
+- **See a new test fail before trusting it.** Take out the fix or the guard, run the test, and put it back. A test that passes against the unfixed code proves nothing
+- **Mutation-check a query's `ORDER BY` and filters.** An integration test can pass with the clause removed, because an index already returns the rows in that order. Remove the clause and see a test fail. If none can, assert on the statement itself
+- **A branch that exists only in SQL gets an integration test against a real database:** a race, a lock, a conditional insert. A mocked session can't run it
+- **Assert payloads and whole bodies,** not only names, counts or one field
+- **A fixture that builds the schema from the same constant the test loops over can't catch drift.** Let the fixture run the migrations
+- **Never turn a red run green by deselecting or skipping tests.** A skip needs a reason that still holds, such as missing credentials. When the reason goes away, the test runs again
+
 ### Test-Driven Development (TDD)
 When time permits, use TDD cycle:
 1. **Red:** Write a failing test
 2. **Green:** Write code to pass the test
 3. **Refactor:** Improve code quality immediately
+
+## Python Traps: Validation Errors and Logging
+
+These apply to Python with pydantic and the standard `logging` module.
+
+- **A validation error quotes its input.** Logging the error then writes user text or secrets into the log. Put `hide_input_in_errors=True` on every model whose validation errors are logged
+- **A settings model with a model-level validator needs it too,** or a start-up error prints the secrets
+- **The model setting doesn't reach the framework's own error list.** A request-validation handler logs each error's `loc` and `msg` only
+- **A leak test uses a short input.** pydantic keeps only the head and tail of a long `input_value`, so a test built from a realistic body passes without the fix. A truncated fragment in the log is still a leak
+- **An `extra` key must not reuse a `LogRecord` attribute name** such as `created`, `name` or `message`. The logging call raises `KeyError`
 
 ## Code Quality Checks
 
@@ -518,6 +540,9 @@ def calc(e):  # What does this calculate? What is e?
 - Don't use similar names for different purposes:
   - `add_response()` vs `add_database()` doing different things
 - If named `account_list`, it **must be a list**
+- **Say exactly which thing is meant:** `message_record`, not `record` or `item`, where the code holds several kinds
+- **Never name a vendor or an implementation the code doesn't depend on:** `object_store`, not the vendor's product name
+- **Use one domain word in every layer.** If the front end and the API say `chat`, the service and the table don't say `conversation`
 
 ### No Duplication (DRY)
 **Don't Repeat Yourself:**
@@ -573,6 +598,7 @@ Before committing code, verify:
 - [ ] No functions exceed ~10 instructions or 3 decisions
 - [ ] No module mixes unrelated responsibilities (length alone is not a reason to split)
 - [ ] Tests written for new functionality
+- [ ] Each new test was seen failing without the change
 - [ ] No commented-out code
 - [ ] No global variables (only constants)
 - [ ] No mutable default arguments
