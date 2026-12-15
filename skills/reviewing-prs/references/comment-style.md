@@ -4,6 +4,12 @@
 
 - Inline, anchored to a line in the diff, all in one review.
 - The first line says what to do. Replacement text, if any, follows straight after it.
+- Long replacement text, such as a tested diff or several completed docstrings, goes in a
+  collapsed `<details>` block with a `<summary>` line that names it, so the context below
+  stays in view. Leave a blank line after the `<summary>` line, or the code fence inside
+  doesn't render.
+- Several docstring completions on one PR can go in one comment: anchor it to the first,
+  and give each completed docstring its own `<details>` block named after its function.
 - Then the context: walk what actually happens, with short snippets (the function, the
   schema field, the exact payload or output that results), so the author can either make
   the change without further discussion or challenge the logic. Plain one-liners caused

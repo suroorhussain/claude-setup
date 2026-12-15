@@ -27,6 +27,15 @@ changes from the rebase.
 - A new regression test must fail on the code before the fix. Check it.
 - Run the gates on the new head before approving. CI results count for what CI runs.
 
+## New findings on a re-review
+
+A bug is raised like any finding, whether it is in the delta or the first review missed
+it. A quality finding that is not a bug, whether the first review missed it or the fixes
+introduced it, doesn't open a second round on a PR that now works and has the changes it
+was asked for. Put it in a list for the user, with file and line, for a later refactor
+ticket. The user decides whether any of them is worth posting. Record the list with the
+outcome, so it doesn't have to be found again.
+
 ## A push dismissed an approval
 
 When the delta is a clean rebase or exactly the agreed fixes:
@@ -37,6 +46,9 @@ When the delta is a clean rebase or exactly the agreed fixes:
 4. Offer the user re-approval.
 
 Anything else in the delta gets a review of the delta.
+
+A rebase of a whole stack dismisses the approvals on every PR in it at once. Run the
+three checks for each PR against its own base, and offer the re-approvals together.
 
 ## Depth
 

@@ -47,5 +47,6 @@ user's work and switched their branch.
 
 - When the PR shares commits with another PR (stacked, or branched from it), review only
   this PR's own range, `<shared commit>..<head>`, and say so.
-- A PR whose base is not the repo's main branch may get no CI run. Run the gates in the
-  clone, and say that CI didn't run.
+- A PR whose base is not the repo's main branch may get no CI run; that depends on how
+  the PRs are stacked. Check whether CI ran on this head. If it didn't, run the gates in
+  the clone and say that CI didn't run.

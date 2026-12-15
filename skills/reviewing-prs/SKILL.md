@@ -32,14 +32,13 @@ Every mode uses "What to look for", "Not findings" and "Prove every finding" bel
 - Read the repo's `REVIEW.md` and project `CLAUDE.md`, and every review outcome the
   project's memory records for this PR or its ticket. They are the review criteria. This
   skill overrides them only where it says so.
-- Fetch all three comment kinds: review bodies (`gh api repos/{owner}/{repo}/pulls/{n}/reviews`),
-  inline threads (`.../pulls/{n}/comments`) and conversation comments
-  (`.../issues/{n}/comments`). Conversation comments can hold a whole test review, and
-  reading only the other two misses it.
+- Fetch all three comment kinds, every page of each: review bodies, inline threads and
+  conversation comments. The `using-github` skill has the commands. Conversation comments
+  can hold a whole test review, and reading only the other two misses it.
 - Read the ticket (acceptance criteria, scope, out of scope) and the PR description,
   including the deviations and extras the author called out.
 - Note what other reviewers already raised. Never duplicate it.
-- If a `gh` call fails, stop and report the error. Never guess the PR's state.
+- If a fetch fails, stop and report the error. Never guess the PR's state.
 
 ## 2. Get the code
 
@@ -52,11 +51,16 @@ Quote the diff lines that show each finding.
 1. **Correctness.** Wrong results, unhandled errors, races between two operations on the
    same record, a status code checked without its body when that code can mean two
    things, data leaks. A truncated fragment of a secret in a log or error message is
-   still a leak. Before raising a failure scenario, trace the callers and state
-   transitions and confirm the scenario can happen: a finding about an impossible case
-   costs the author a round trip.
+   still a leak. For a new route that writes, try edge input against it: an empty value,
+   an over-long one, and the same value in a different case. An unhandled error or a
+   stored empty value is a finding even when the ticket says nothing about validation;
+   which limit or rule to set is a question for the user. Before raising a failure
+   scenario, trace the callers and state transitions and confirm the scenario can happen:
+   a finding about an impossible case costs the author a round trip.
 2. **Scope.** Every change traces to the ticket. A deviation or un-ticketed extra that the
-   PR description doesn't call out is a finding.
+   PR description doesn't call out is a finding. In the other direction, every acceptance
+   criterion traces to the change, or to a ticket comment that says why it is left out. A
+   criterion with neither is a finding.
 3. **Duplication the PR introduces.** New code that repeats logic, branches, constants or
    a helper that already exists, in this PR or in a sibling module. Ask for one shared
    unit. A sibling with the same shape is the evidence of the duplication, never a reason
@@ -77,7 +81,9 @@ Quote the diff lines that show each finding.
    OpenAPI description. Never post a comment that asks to remove a docstring or a section
    of one; a draft full of removals was cut as too much. Docstrings and comments never
    refer to a design page or ticket; ask for the reason to be stated so it stands on its
-   own.
+   own. When the PR changes what a unit does, read the docstrings of its callers and the
+   doc pages that describe it. A description the change makes false is a finding, even
+   when the diff doesn't touch that file.
 7. **Inline complexity.** Complex logic left inline where a well-named unit would keep the
    calling code readable.
 8. **Length that hurts reading.** Raise a file's or a function's length when it makes the
@@ -107,6 +113,10 @@ Quote the diff lines that show each finding.
   how assertions are written. A convention question goes to the convention (`REVIEW.md`
   or the team), never to a feature PR. A rule written in `REVIEW.md` or the standards is
   enforced on new code. Duplicated logic is never a convention.
+- **What the ticket asked for.** When the ticket's own text asks for the thing a written
+  rule would flag, such as a log level or an error shape, the author did what was asked.
+  This is the one case where a written rule isn't enforced on new code. Don't post it on
+  the PR. Put it in the list for the user, so the ticket or the rule can change.
 - **Pre-existing problems** the PR only touches, and repo-wide questions.
 - **Cosmetic findings in test code.** A test gap that leaves a behaviour unverified is a
   finding (3.5).
@@ -115,9 +125,10 @@ Quote the diff lines that show each finding.
 - **Settled items**: anything a recorded review outcome settled for this PR or for earlier
   PRs on the same code, accepted risks included.
 
-Findings outside the PR's scope that the user should know about (ticket scope, errors in
-the PR description, product questions, gaps beyond the ticket, follow-up questions) go
-in a chat-only list for the user. They never go on the PR.
+Findings outside the PR's scope that the user should know about (ticket scope, a ticket or
+a convention that contradicts a written rule, errors in the PR description, product
+questions, gaps beyond the ticket, follow-up questions) go in a chat-only list for the
+user. They never go on the PR.
 
 ## 5. Prove every finding
 
@@ -125,6 +136,9 @@ Nothing untested is posted.
 
 - **A code change you ask for:** apply it in the review's checkout or scratch clone, run the
   gates the CI runs (lint, types, tests), then revert it. Cite the results in the comment.
+  Try it on malformed and empty input as well as the normal case, and check what it makes
+  the file import: a new home for a constant or helper must not make an inner layer
+  import an outer one.
 - **A claim about behaviour:** trace the code and back it with data or a probe.
 - **A suggestion block:** run the exact block text as it would be committed.
 - **A test you suggest:** show that it fails without the fix.
@@ -169,6 +183,9 @@ Post nothing until the user approves the drafts.
   rebase and re-review. Leave the body empty, except for a PR-level ask with no code line
   to anchor to, such as "rebase onto the main branch to clear the red CI job". Post single
   inline comments instead of a review only when the user asks for that on this PR.
+- An outcome the user confirms for the author, such as an un-ticketed behaviour accepted,
+  a question answered, or a pointer to a follow-up ticket, goes as one top-level PR
+  comment, never inside a review thread. Draft it and show it first, like any comment.
 - Record the outcome in the project's memory: what was posted, settled, dropped and held
   back, so a re-review doesn't raise it again.
 - Offer to delete the review's scratch clone.
@@ -186,3 +203,5 @@ Post nothing until the user approves the drafts.
 | "It works, so the readability point is optional." | Readability findings are regular findings. The user decides what becomes optional. |
 | "No bugs, so approve." | Check duplication, names, types and test precision first. Reviewers request changes for these. |
 | "Probably fine; I can't verify it." | An unverified finding isn't posted. Report what didn't run. |
+| "The review guide forbids it, so post it." | When the ticket asked for it, the author did what was asked. Tell the user instead (4). |
+| "The fixes are in, and I found a few more quality points." | Leftover quality findings on a working PR go to the user as a list, never into a second round (re-review). |
