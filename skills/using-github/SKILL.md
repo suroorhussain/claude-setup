@@ -89,6 +89,8 @@ it.
   on the pull request).
 - Reply inside a thread, not in a new comment:
   `gh api "repos/{owner}/{repo}/pulls/<n>/comments/<comment id>/replies" -f body=<text>`.
+- Re-request a reviewer: `gh pr edit <n> --add-reviewer <login>`, then read back with
+  `gh pr view <n> --json reviewRequests`.
 - Checks: `gh pr checks <n>`. "No checks reported" is a result to report, not a pass.
 
 ## 5. What CI really did
