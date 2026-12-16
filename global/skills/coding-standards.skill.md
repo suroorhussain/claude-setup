@@ -317,6 +317,7 @@ def add_two_numbers(number1: int, number2: int) -> int:
 - Comment out code - **delete it** (use version control)
 - Write comments that just describe what code does (code should be self-explanatory)
 - Leave comments that will age out of sync with code
+- Refer to a ticket or a design page in a comment or docstring. The reason has to stand on its own: the ticket closes and the page moves, and the code stays
 - Use decorative section separators (e.g., `# -- Section Name ---`) — structure should be visible from function names and file organization, not inline banners
 
 **Why avoid inline comments:**
