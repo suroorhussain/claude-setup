@@ -20,7 +20,7 @@ logger = logging.getLogger(__name__)
 
 SYSTEM_PROMPT_FILE = Path(__file__).parent / "prompts" / "judge_system.md"
 MAX_ATTEMPTS = 3
-CALL_TEXT_LIMIT = 400
+CALL_TEXT_LIMIT = 4000
 TASK_LINE = "Grade every rubric item against the transcript above."
 VERDICT_SCHEMA = {
     "type": "object",

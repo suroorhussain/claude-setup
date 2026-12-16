@@ -16,6 +16,8 @@ BUILTIN_PLUGIN_PATH = "builtin"
 FULL_RUN_CASES = 34
 FULL_RUN_ARMS = 2
 FULL_RUN_REPEATS = 3
+COMPARED_ARMS = ("before", "after")
+TOLERATED_DROP = 1
 
 
 @dataclass(frozen=True)
@@ -147,6 +149,9 @@ def render_report(
         "|---|---|---|---|---|---|---|---|---|---|",
     ]
     lines += [_run_line(row) for row in rows]
+    lines += ["", "## Comparison", "", *_comparison_lines(rows)]
+    lines += ["", "## Skills fired, in runs per setup", ""]
+    lines += _skill_lines(rows)
     lines += ["", "## Verdicts", ""]
     for row in rows:
         lines += [
@@ -163,6 +168,66 @@ def render_report(
     ] or ["- none"]
     lines += ["", "## Cost", "", *_cost_lines(rows, judge_costs), ""]
     return "\n".join(lines)
+
+
+def _comparison_lines(rows: Sequence[Row]) -> list[str]:
+    """One line per check: the runs that passed it on each setup."""
+    tally: dict[tuple[str, str], dict[str, list[int]]] = {}
+    for row in rows:
+        case, arm, _ = row.label.split("/")
+        for verdict in row.verdicts:
+            cell = tally.setdefault((case, verdict.grader), {})
+            counts = cell.setdefault(arm, [0, 0])
+            counts[0] += verdict.passed is True
+            counts[1] += 1
+    if not tally:
+        return ["- no graded runs"]
+    lines = [
+        "| Case | Check | Before | After | Note |",
+        "|---|---|---|---|---|",
+    ]
+    lines += [
+        f"| {case} | {check} | {_share(cell, 'before')} "
+        f"| {_share(cell, 'after')} | {_note(cell)} |"
+        for (case, check), cell in sorted(tally.items())
+    ]
+    totals = [
+        f"{arm} {sum(c.get(arm, [0, 0])[0] for c in tally.values())} of "
+        f"{sum(c.get(arm, [0, 0])[1] for c in tally.values())}"
+        for arm in COMPARED_ARMS
+    ]
+    return [*lines, "", f"Checks passed over all runs: {', '.join(totals)}."]
+
+
+def _share(cell: dict[str, list[int]], arm: str) -> str:
+    passed, total = cell.get(arm, [0, 0])
+    return f"{passed} of {total}" if total else "not run"
+
+
+def _note(cell: dict[str, list[int]]) -> str:
+    """Say when `after` passed a check in fewer runs than `before`."""
+    before, after = (cell.get(arm, [0, 0])[0] for arm in COMPARED_ARMS)
+    if before - after > TOLERATED_DROP:
+        return "REGRESSION"
+    return "lower: run again" if before > after else ""
+
+
+def _skill_lines(rows: Sequence[Row]) -> list[str]:
+    counts: dict[tuple[str, str], dict[str, int]] = {}
+    for row in rows:
+        case, arm, _ = row.label.split("/")
+        for skill in set(row.fired):
+            cell = counts.setdefault((case, skill), {})
+            cell[arm] = cell.get(arm, 0) + 1
+    if not counts:
+        return ["- none"]
+    lines = ["| Case | Skill | Before | After |", "|---|---|---|---|"]
+    lines += [
+        f"| {case} | {skill} | {cell.get('before', 0)} "
+        f"| {cell.get('after', 0)} |"
+        for (case, skill), cell in sorted(counts.items())
+    ]
+    return lines
 
 
 def _run_line(row: Row) -> str:

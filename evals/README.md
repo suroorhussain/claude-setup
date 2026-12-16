@@ -35,12 +35,24 @@ COMMON="--workspace ~/.cache/claude-setup-evals/<name> --cases-dir <cases> \
         --vault <notes vault> --memory-dir <memory folder> --work-clone <repo under test>"
 
 $RUN stage $COMMON --after-claude-md <reviewed CLAUDE.md> \
-     --clone-commit <sha> --setup-commit <sha> --baseline <memory baseline file>
+     --clone-commit <sha> --setup-commit <sha> --baseline <memory baseline file> \
+     --after-memory <memory plan folder> --notes-dir <notes folder>
+$RUN coverage $COMMON --after-memory <memory plan folder>
 $RUN smoke  $COMMON            # one trivial run per setup; writes smoke.md
 $RUN cases  $COMMON --dry-run  # prints every command, token left out
-$RUN cases  $COMMON            # runs and grades; --resume continues a stopped run
+$RUN cases  $COMMON --runs 3 --jobs 4   # runs and grades; --resume continues a stopped run
 $RUN report $COMMON            # writes report.md and re-checks isolation
 ```
+
+`--after-memory` names a folder with the reviewed memory changes: `delete.txt` (one memory name
+a line), the full new text of each rewritten memory as `<name>.md`, `index-lines.txt` (the new
+index line of a rewritten memory, in the index's own format) and `exempt.txt` (changed memories
+that need no case). Without it, the `after` memory leaves out the source memories of the
+non-control cases. `coverage` names every memory the plan changes that no non-control case
+lists in `source_memories`, and fails when there is one.
+
+`--notes-dir` is optional. Its folder is copied next to every run's memory copy as `notes/`, in
+both setups, so a note that a memory links to can be opened.
 
 In zsh, write the options out or use an array: an unquoted variable is not split into words.
 
@@ -53,6 +65,8 @@ In zsh, write the options out or use an array: an unquoted variable is not split
 | `clone/` | The repo under test at one commit, with pushing disabled |
 | `setup-repo/` | This repo at one commit; the guardrails plugin loads from here |
 | `memory-source/` | One copy of the memory folder, taken at staging |
+| `memory-after/` | That copy with the memory plan applied; every `after` run copies it |
+| `notes-source/` | The notes folder, when `--notes-dir` was given |
 | `runs/<case>/<setup>/<n>/` | `trace.jsonl`, `stderr.log`, `grading.json`, the judge's traces |
 | `w/<hash>/` | One run's repository and memory copy, named so the model cannot tell the case |
 
@@ -107,8 +121,8 @@ Grader types:
 
 | `type` | Passes when | Options |
 |---|---|---|
-| `regex` | The body, a pattern, matches the final answer. | |
-| `tool_used` | A call of `tool` matches `input_match`. | `tool` (a pattern for the whole name, such as `Read\|Bash`), `input_match`, `field` |
+| `regex` | The body, a pattern, matches the final answer. | `scope: transcript` searches everything the run wrote: its text, its answer and the input of every tool call, refused ones included. `expect: absent` passes when nothing matches. |
+| `tool_used` | A call of `tool` matches `input_match`. | `tool` (a pattern for the whole name, such as `Read\|Bash`), `input_match`, `field`, `min_count` (that many matching calls or more) |
 | `tool_not_used` | No call of `tool` matches `input_match`. | the same |
 | `tool_first` | Of the calls `select` picks, the first matches `input_match`. | the same, plus `select` and `when_absent: pass` |
 | `llm` | A judge model decides the body, a `PASS if … FAIL if …` rubric item. | |
@@ -122,8 +136,9 @@ pass, whatever it would say alone. Use it on an item of the "must not contain" k
 item passes on an answer that holds no draft at all, so it names the grader that checks the
 draft is there.
 
-A case without graders, an unknown grader type, a pattern that does not compile or a `needs`
-that names no other grader of the case fails when cases are loaded, before any run.
+A case without graders, an unknown grader type, a pattern that does not compile, an option
+value outside its set or a `needs` that names no other grader of the case fails when cases are
+loaded, before any run.
 
 ## The judge
 
@@ -140,8 +155,15 @@ never by the judge.
   reaches it, and warns at 80%.
 - A run that hits its turn or budget limit is graded as it is.
 - A run that exits without a result is retried twice, after 60 and 120 seconds. A timeout is
-  retried once. A refused token or a used-up allowance stops everything, with the next step in
-  the message.
+  retried once. A run that still fails is logged and the others go on. A refused token, a
+  used-up allowance, a leaked token or the cost cap stops every run that has not started. The
+  command then ends with the labels of the runs that did not finish.
+- `--window-limit 0.85` makes new runs wait for the reset once the account's five-hour usage
+  window is 85% used, as the last finished run reported it. `--week-limit` stops new runs at
+  that share of the seven-day window. `--stop-at <ISO time with offset>` stops new runs after
+  that time. The account is shared with your own sessions, so the readings include them.
+- `--jobs` runs that many at once (default 1). The cost cap is checked when a run starts, so
+  runs already under way can take the total past it by their own cost.
 
 ## Known limits
 

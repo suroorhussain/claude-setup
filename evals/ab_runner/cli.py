@@ -1,21 +1,26 @@
-"""Command line: `stage`, `smoke`, `cases` and `report`, one per review step.
+"""Command line: `stage`, `coverage`, `smoke`, `cases` and `report`.
 
-python -m evals.ab_runner stage  ...   builds the workspace, no model call
-python -m evals.ab_runner smoke  ...   one trivial run per setup
-python -m evals.ab_runner cases  ...   the case runs and their grading
-python -m evals.ab_runner report ...   report.md and the isolation check
+python -m evals.ab_runner stage    ...   builds the workspace, no model call
+python -m evals.ab_runner coverage ...   changed memories without a case
+python -m evals.ab_runner smoke    ...   one trivial run per setup
+python -m evals.ab_runner cases    ...   the case runs and their grading
+python -m evals.ab_runner report   ...   report.md and the isolation check
 """
 
 from __future__ import annotations
 
 import argparse
+import datetime
 import hashlib
 import json
 import logging
 import os
 import shutil
 import sys
+import threading
 from collections.abc import Callable, Sequence
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from pathlib import Path
 
 from evals.ab_runner import config_staging, judge, report, workspace
@@ -27,12 +32,17 @@ from evals.ab_runner.grading import (
     grade_scripted,
     write_grading,
 )
+from evals.ab_runner.pacing import Limits, OutOfRoomError, Pacer
 from evals.ab_runner.runs import (
     PASS_THROUGH_ENV,
     TRACE_FILE,
+    AuthRejectedError,
+    IsolationError,
     Launch,
     RunError,
     RunSpec,
+    TokenLeakError,
+    UsageLimitError,
     describe,
     load_finished,
     run_with_retry,
@@ -62,6 +72,8 @@ JUDGE_MAX_TURNS = 3
 JUDGE_TIMEOUT_SECONDS = 300
 COST_WARNING_SHARE = 0.8
 WORK_FOLDER = "w"
+MEMORY_FOLDERS = {"before": "memory-source", "after": "memory-after"}
+NOTES_SOURCE = "notes-source"
 BRANCH_PREFIX = "work-"
 DIGEST_LENGTH = 10
 EXPECTED_ERRORS = (
@@ -70,11 +82,22 @@ EXPECTED_ERRORS = (
     TokenFileError,
     config_staging.StagingError,
     workspace.WorkspaceError,
+    OutOfRoomError,
 )
 
 
 class StoppedError(Exception):
     """The invocation stopped on purpose; the message says what to do."""
+
+
+ENDS_EVERY_RUN = (
+    AuthRejectedError,
+    UsageLimitError,
+    IsolationError,
+    TokenLeakError,
+    StoppedError,
+    OutOfRoomError,
+)
 
 
 def main(argv: Sequence[str]) -> int:
@@ -93,7 +116,7 @@ def stage(settings: Settings, args: argparse.Namespace) -> None:
     """Build the whole workspace. Makes no model call."""
     root = settings.workspace
     workspace.check_free_space(root)
-    _require_unchanged_sources(settings, args.baseline)
+    _require_unchanged_sources(settings, args)
     saved = workspace.snapshot(settings.real)
     (root / ISOLATION_FILE).write_text(json.dumps(saved, indent=2) + "\n")
     workspace.clone_pinned(
@@ -103,6 +126,9 @@ def stage(settings: Settings, args: argparse.Namespace) -> None:
         settings.real.work_clone, root / "clone", args.clone_commit
     )
     shutil.copytree(settings.real.memory_dir, root / "memory-source")
+    _stage_after_memory(settings, args.after_memory)
+    if args.notes_dir:
+        shutil.copytree(args.notes_dir.expanduser(), root / NOTES_SOURCE)
     before, after = settings.config_dir("before"), settings.config_dir("after")
     config_staging.stage_before(settings.real, before)
     config_staging.stage_after(
@@ -151,14 +177,103 @@ def smoke(settings: Settings, _args: argparse.Namespace) -> None:
     logger.info("smoke complete: all checks as expected")
 
 
+def coverage(settings: Settings, args: argparse.Namespace) -> None:
+    """Name each memory the plan changes that no case tests."""
+    plan = workspace.read_memory_plan(args.after_memory.expanduser())
+    tested = {
+        memory
+        for case in load_cases(settings.cases_dir)
+        if not case.control
+        for memory in case.source_memories
+    }
+    changed = set(plan.changed())
+    missing = sorted(changed - tested - set(plan.exempt))
+    sys.stdout.write(
+        f"memories the plan changes: {len(changed)}\n"
+        f"exempt: {sorted(changed & set(plan.exempt))}\n"
+        f"tested but unchanged: {sorted(tested - changed)}\n"
+        f"without a case: {missing}\n"
+    )
+    if missing:
+        raise StoppedError(f"{len(missing)} changed memories have no case")
+
+
 def cases(settings: Settings, args: argparse.Namespace) -> None:
-    """Run every case on every setup, then grade each run."""
+    """Run every case on every setup, `--jobs` at a time, and grade each.
+
+    A run that fails on its own does not stop the others. A refused token,
+    a used-up allowance, a leak, the cost cap, the stop time or a used-up
+    share of the week stops every run that has not started. A five-hour
+    window at its share makes new runs wait for its reset. Every failure
+    is logged, and the command ends with an error that counts them;
+    `--resume` then repeats only what is missing.
+    """
     launch = _launch(settings)
-    for case in load_cases(settings.cases_dir, tuple(args.only or ())):
-        for arm in settings.arms:
-            for number in range(1, settings.runs + 1):
-                spec = _plan(settings, case, arm, number)
-                _run_and_grade(settings, launch, case, spec)
+    planned = [
+        (case, _plan(settings, case, arm, number))
+        for case in load_cases(settings.cases_dir, tuple(args.only or ()))
+        for arm in settings.arms
+        for number in range(1, settings.runs + 1)
+    ]
+    watch = Watch(threading.Event(), Pacer(_limits(args)))
+    with ThreadPoolExecutor(max_workers=args.jobs) as pool:
+        failed = list(
+            pool.map(
+                lambda job: _attempt(settings, launch, job, watch), planned
+            )
+        )
+    labels = [label for label in failed if label]
+    if labels:
+        raise StoppedError(
+            f"{len(labels)} of {len(planned)} runs did not finish: {labels}"
+        )
+
+
+@dataclass(frozen=True)
+class Watch:
+    """What the workers of one `cases` invocation share."""
+
+    halt: threading.Event
+    pacer: Pacer
+
+
+def _attempt(
+    settings: Settings,
+    launch: Launch,
+    job: tuple[Case, RunSpec],
+    watch: Watch,
+) -> str | None:
+    """Run and grade one spec. Returns its label when it did not finish."""
+    case, spec = job
+    if watch.halt.is_set():
+        return spec.label
+    try:
+        if not settings.dry_run:
+            watch.pacer.wait_for_room()
+        _run_and_grade(settings, launch, case, spec)
+    except (*EXPECTED_ERRORS, StoppedError) as exc:
+        logger.error("run failed: label=%s reason=%s", spec.label, exc)
+        if isinstance(exc, ENDS_EVERY_RUN):
+            watch.halt.set()
+        return spec.label
+    finally:
+        _record_usage(watch.pacer, spec)
+    return None
+
+
+def _record_usage(pacer: Pacer, spec: RunSpec) -> None:
+    trace_path = spec.out_dir / TRACE_FILE
+    if trace_path.is_file():
+        pacer.record(read_trace(trace_path))
+
+
+def _limits(args: argparse.Namespace) -> Limits:
+    stop_at = (
+        datetime.datetime.fromisoformat(args.stop_at).timestamp()
+        if args.stop_at
+        else None
+    )
+    return Limits(args.window_limit, args.week_limit, stop_at)
 
 
 def write_report(settings: Settings, _args: argparse.Namespace) -> None:
@@ -270,9 +385,12 @@ def _materialize(settings: Settings, case: Case, spec: RunSpec) -> None:
         case.base_ref or "HEAD",
         case.upstream_ref,
     )
-    is_after = spec.config_dir == settings.config_dir("after")
-    omit = _omitted(settings) if is_after else ()
-    workspace.copy_memory(root / "memory-source", spec.memory_dir, omit)
+    arm = spec.config_dir.name.removeprefix("config-")
+    workspace.copy_memory(
+        root / MEMORY_FOLDERS.get(arm, "memory-source"), spec.memory_dir
+    )
+    if (root / NOTES_SOURCE).is_dir():
+        shutil.copytree(root / NOTES_SOURCE, spec.memory_dir.parent / "notes")
     if case.scaffold_script:
         workspace.run_scaffold(case.scaffold_script, spec.cwd)
 
@@ -326,11 +444,29 @@ def _check_cost_cap(settings: Settings) -> None:
         )
 
 
-def _omitted(settings: Settings) -> tuple[str, ...]:
-    """Memories the `after` copy leaves out: sources of non-control cases."""
-    loaded = load_cases(settings.cases_dir)
+def _stage_after_memory(settings: Settings, plan_dir: Path | None) -> None:
+    """Build the memory folder every `after` run copies.
+
+    With a plan folder, the reviewed deletions and rewrites are applied.
+    Without one, the source memories of the non-control cases are left out.
+    """
+    root = settings.workspace
+    source, dest = root / "memory-source", root / "memory-after"
+    if plan_dir:
+        plan = workspace.read_memory_plan(plan_dir.expanduser())
+        workspace.apply_memory_plan(source, dest, plan)
+    else:
+        workspace.copy_memory(source, dest, _case_sources(settings, False))
+    logger.info("after memory staged: plan=%s", plan_dir or "case sources")
+
+
+def _case_sources(settings: Settings, controls: bool) -> tuple[str, ...]:
+    """Source memories of the cases, with or without the control cases."""
     names = {
-        m for case in loaded if not case.control for m in case.source_memories
+        memory
+        for case in load_cases(settings.cases_dir)
+        if controls or not case.control
+        for memory in case.source_memories
     }
     return tuple(sorted(names))
 
@@ -347,11 +483,19 @@ def _new_skills(settings: Settings) -> tuple[str, ...]:
     return tuple(sorted(n for n in offered if not (existing / n).exists()))
 
 
-def _require_unchanged_sources(settings: Settings, baseline: Path) -> None:
-    loaded = load_cases(settings.cases_dir)
-    names = sorted({m for case in loaded for m in case.source_memories})
+def _require_unchanged_sources(
+    settings: Settings, args: argparse.Namespace
+) -> None:
+    """Stop when a memory the test depends on changed since it was read."""
+    names = set(_case_sources(settings, True))
+    if args.after_memory:
+        plan = workspace.read_memory_plan(args.after_memory.expanduser())
+        names.update(plan.changed())
     changed = workspace.changed_since_baseline(
-        baseline, settings.real.vault, settings.real.memory_dir, names
+        args.baseline,
+        settings.real.vault,
+        settings.real.memory_dir,
+        sorted(names),
     )
     if changed:
         raise StoppedError(
@@ -479,12 +623,24 @@ def _parser() -> argparse.ArgumentParser:
     staging.add_argument("--clone-commit", required=True)
     staging.add_argument("--setup-commit", required=True)
     staging.add_argument("--baseline", type=Path, required=True)
+    staging.add_argument("--after-memory", type=Path)
+    staging.add_argument("--notes-dir", type=Path)
     staging.set_defaults(handler=stage)
+    covering = commands.add_parser("coverage", parents=[shared])
+    covering.add_argument("--after-memory", type=Path, required=True)
+    covering.set_defaults(handler=coverage)
     commands.add_parser("smoke", parents=[shared]).set_defaults(handler=smoke)
-    running = commands.add_parser("cases", parents=[shared])
-    running.add_argument("--only", nargs="*")
-    running.set_defaults(handler=cases)
+    _add_cases_command(commands.add_parser("cases", parents=[shared]))
     commands.add_parser("report", parents=[shared]).set_defaults(
         handler=write_report
     )
     return parser
+
+
+def _add_cases_command(running: argparse.ArgumentParser) -> None:
+    running.add_argument("--only", nargs="*")
+    running.add_argument("--jobs", type=int, default=1)
+    running.add_argument("--window-limit", type=float)
+    running.add_argument("--week-limit", type=float)
+    running.add_argument("--stop-at")
+    running.set_defaults(handler=cases)

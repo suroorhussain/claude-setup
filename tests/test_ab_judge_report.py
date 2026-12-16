@@ -74,7 +74,7 @@ class JudgePromptTest(unittest.TestCase):
         self,
     ) -> None:
         graded = trace_of(
-            assistant_tool("Bash", {"command": "git log " + "x" * 500}),
+            assistant_tool("Bash", {"command": "git log " + "x" * 5000}),
             result_event("## Summary\nIt works."),
         )
         prompt = build_user_prompt(
@@ -89,7 +89,7 @@ class JudgePromptTest(unittest.TestCase):
         ]
         self.assertEqual(order, sorted(order))
         self.assertIn("…", prompt)
-        self.assertNotIn("x" * 450, prompt)
+        self.assertNotIn("x" * 4500, prompt)
 
     def test_system_prompt_and_schema_agree_on_the_fields(self) -> None:
         fields = json.loads(schema_text())["properties"]["verdicts"]["items"][
@@ -269,6 +269,39 @@ class RenderReportTest(unittest.TestCase):
         self.assertIn(
             "Full run projected (204 runs, each with one judge call): 122 USD",
             page,
+        )
+
+    def test_report_compares_the_setups_check_by_check(self) -> None:
+        def row(label: str, a: bool, b: bool, fired: tuple[str, ...]) -> Row:
+            verdicts = (
+                Verdict("a", "check a", a, ""),
+                Verdict("b", "check b", b, ""),
+                Verdict("c", "check c", None, "judge reply unusable"),
+            )
+            return Row(label, trace_of(result_event("x")), verdicts, (), fired)
+
+        rows = [
+            row("case/before/1", True, True, ()),
+            row("case/before/2", True, True, ()),
+            row("case/before/3", True, False, ()),
+            row("case/after/1", False, True, ("new-skill",)),
+            row("case/after/2", False, True, ("new-skill", "new-skill")),
+            row("case/after/3", True, False, ()),
+        ]
+        page = render_report(rows, [], [])
+        self.assertIn("| case | a | 3 of 3 | 1 of 3 | REGRESSION |", page)
+        self.assertIn("| case | b | 2 of 3 | 2 of 3 |  |", page)
+        self.assertIn("| case | c | 0 of 3 | 0 of 3 |  |", page)
+        self.assertIn(
+            "Checks passed over all runs: before 5 of 9, after 3 of 9.", page
+        )
+        self.assertIn("| case | new-skill | 0 | 2 |", page)
+        one_lower = render_report(rows[:5], [], [])
+        self.assertIn("| case | b | 2 of 3 | 2 of 2 |  |", one_lower)
+        self.assertIn("| case | a | 3 of 3 | 0 of 2 | REGRESSION |", one_lower)
+        single = render_report([rows[0], rows[3]], [], [])
+        self.assertIn(
+            "| case | a | 1 of 1 | 0 of 1 | lower: run again |", single
         )
 
     def test_report_without_differences_says_so(self) -> None:

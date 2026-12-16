@@ -16,6 +16,10 @@ from pathlib import Path
 SCRIPT_KINDS = ("regex", "tool_used", "tool_not_used", "tool_first")
 JUDGE_KIND = "llm"
 PATTERN_OPTIONS = ("tool", "input_match", "select")
+OPTION_CHOICES = {
+    "expect": ("present", "absent"),
+    "scope": ("answer", "transcript"),
+}
 
 _FIELD = re.compile(r"^([A-Za-z_][\w-]*):\s*(.*)$")
 _FENCE = "---\n"
@@ -187,6 +191,7 @@ def _check_grader(grader: Grader) -> None:
         raise CaseError(f"grader {grader.name}: the body is empty")
     if grader.kind.startswith("tool_") and not grader.options.get("tool"):
         raise CaseError(f"grader {grader.name}: missing `tool`")
+    _check_options(grader)
     for pattern in _patterns(grader):
         try:
             re.compile(pattern)
@@ -194,6 +199,22 @@ def _check_grader(grader: Grader) -> None:
             raise CaseError(
                 f"grader {grader.name}: bad pattern {pattern!r}: {exc}"
             ) from exc
+
+
+def _check_options(grader: Grader) -> None:
+    for key, allowed in OPTION_CHOICES.items():
+        value = grader.options.get(key)
+        if value is not None and value not in allowed:
+            raise CaseError(
+                f"grader {grader.name}: `{key}` must be one of {allowed}, "
+                f"not {value!r}"
+            )
+    count = grader.options.get("min_count", 1)
+    if isinstance(count, bool) or not isinstance(count, int) or count < 1:
+        raise CaseError(
+            f"grader {grader.name}: `min_count` must be a whole number "
+            f"from 1 up, not {count!r}"
+        )
 
 
 def _patterns(grader: Grader) -> list[str]:

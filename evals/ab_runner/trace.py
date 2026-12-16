@@ -6,7 +6,7 @@ import json
 import os.path
 import re
 from collections.abc import Iterable, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -43,6 +43,8 @@ class Trace:
     answer: str
     result: dict[str, Any] | None
     startup_tokens: int | None
+    said: tuple[str, ...] = ()
+    usage_windows: dict[str, Any] = field(default_factory=dict)
 
     @property
     def finished(self) -> bool:
@@ -81,6 +83,19 @@ class Trace:
         }
         return "refused" if call.call_id in refused else "allowed"
 
+    def transcript(self) -> str:
+        """Everything the run wrote: its text, its answer, its tool inputs.
+
+        A refused call keeps its input, so a file the run tried to write
+        and a command it tried to run are part of this text.
+        """
+        inputs = [
+            text
+            for call in self.tool_calls
+            for text in _strings(call.tool_input)
+        ]
+        return "\n".join([*self.said, self.answer, *inputs])
+
     def names(self, key: str) -> tuple[str, ...]:
         """Names listed in the init event under `plugins`, `skills`, etc."""
         return tuple(_name(item) for item in self.init.get(key) or [])
@@ -92,24 +107,33 @@ def _name(item: object) -> str:
 
 def parse_trace(lines: Iterable[str]) -> Trace:
     """Build a Trace from stream-json lines; other lines are skipped."""
-    init: dict[str, Any] = {}
-    calls: list[ToolCall] = []
-    result: dict[str, Any] | None = None
-    last_text = ""
-    startup: int | None = None
-    for event in _events(lines):
-        kind = event.get("type")
-        if kind == "system" and event.get("subtype") == "init":
-            init = event
-        elif kind == "assistant":
-            message = event.get("message") or {}
-            startup = _startup(message) if startup is None else startup
-            calls.extend(_tool_calls(message))
-            last_text = _text(message) or last_text
-        elif kind == "result":
-            result = event
-    answer = str((result or {}).get("result") or last_text)
-    return Trace(init, tuple(calls), answer, result, startup)
+    events = list(_events(lines))
+    messages = [e.get("message") or {} for e in _of_kind(events, "assistant")]
+    inits = [
+        e for e in _of_kind(events, "system") if e.get("subtype") == "init"
+    ]
+    results = _of_kind(events, "result")
+    windows = [
+        found
+        for found in map(_usage_windows, _of_kind(events, "rate_limit_event"))
+        if found
+    ]
+    result = results[-1] if results else None
+    spoken = tuple(text for text in map(_text, messages) if text)
+    starts = [s for s in map(_startup, messages) if s is not None]
+    return Trace(
+        init=inits[-1] if inits else {},
+        tool_calls=tuple(c for m in messages for c in _tool_calls(m)),
+        answer=str((result or {}).get("result") or (spoken or ("",))[-1]),
+        result=result,
+        startup_tokens=starts[0] if starts else None,
+        said=spoken,
+        usage_windows=windows[-1] if windows else {},
+    )
+
+
+def _of_kind(events: list[dict[str, Any]], kind: str) -> list[dict[str, Any]]:
+    return [event for event in events if event.get("type") == kind]
 
 
 def read_trace(path: Path) -> Trace:
@@ -123,6 +147,13 @@ def parse_init(line: str) -> dict[str, Any] | None:
     if events and events[0].get("subtype") == "init":
         return events[0]
     return None
+
+
+def _usage_windows(event: dict[str, Any]) -> dict[str, Any]:
+    """The usage windows a rate-limit event reports, keyed by window name."""
+    info = event.get("rate_limit_info")
+    windows = info.get("unifiedWindows") if isinstance(info, dict) else None
+    return windows if isinstance(windows, dict) else {}
 
 
 def _events(lines: Iterable[str]) -> Iterable[dict[str, Any]]:

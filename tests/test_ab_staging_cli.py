@@ -3,11 +3,15 @@ against a stand-in CLI."""
 
 from __future__ import annotations
 
+import datetime
 import hashlib
 import io
 import json
+import logging
+import shutil
 import subprocess
 import tempfile
+import time
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
@@ -21,7 +25,12 @@ from ab_support import (
     result_event,
 )
 from evals.ab_runner import cli, config_staging, workspace
-from evals.ab_runner.settings import RealPaths, TokenFileError, read_token
+from evals.ab_runner.settings import (
+    RealPaths,
+    Settings,
+    TokenFileError,
+    read_token,
+)
 
 GIT_IDENTITY = (
     "-c",
@@ -320,6 +329,52 @@ class WorkspaceTest(StagingTestCase):
             (self.memory / "MEMORY.md").read_text(),
         )
 
+    def memory_plan(self, delete: str, **files: str) -> Path:
+        folder = self.root / "plan"
+        folder.mkdir()
+        (folder / "delete.txt").write_text(delete)
+        for name, text in files.items():
+            (folder / name).write_text(text)
+        return folder
+
+    def test_a_memory_plan_deletes_rewrites_and_relinks(self) -> None:
+        folder = self.memory_plan(
+            "# reviewed\nfeedback-absorbed\n",
+            **{
+                "reference-kept.md": "shorter fact\n",
+                "index-lines.txt": "- [Kept](reference-kept.md) — short\n",
+                "exempt.txt": "feedback-absorbed\n",
+            },
+        )
+        plan = workspace.read_memory_plan(folder)
+        dest = self.root / "ws" / "memory-after"
+        workspace.apply_memory_plan(self.memory, dest, plan)
+        self.assertEqual(
+            sorted(plan.changed()), ["feedback-absorbed", "reference-kept"]
+        )
+        self.assertEqual(plan.exempt, ("feedback-absorbed",))
+        self.assertFalse((dest / "feedback-absorbed.md").exists())
+        self.assertEqual(
+            (dest / "reference-kept.md").read_text(), "shorter fact\n"
+        )
+        self.assertEqual(
+            (dest / "MEMORY.md").read_text(),
+            "- [Later](feedback-absorbed-later.md) — another rule\n"
+            "- [Kept](reference-kept.md) — short\n",
+        )
+        self.assertEqual(
+            (self.memory / "reference-kept.md").read_text(), "fact\n"
+        )
+
+    def test_a_memory_plan_must_name_memories_that_exist(self) -> None:
+        folder = self.memory_plan("feedback-gone\n")
+        plan = workspace.read_memory_plan(folder)
+        with self.assertRaisesRegex(workspace.WorkspaceError, "feedback-gone"):
+            workspace.apply_memory_plan(self.memory, self.root / "x", plan)
+        self.assertFalse((self.root / "x").exists())
+        with self.assertRaisesRegex(workspace.WorkspaceError, "delete.txt"):
+            workspace.read_memory_plan(self.root)
+
     def test_baseline_check_names_changed_and_missing_memories(self) -> None:
         baseline = self.root / "baseline.txt"
         lines = [
@@ -488,6 +543,9 @@ class CommandLineTest(StagingTestCase):
             git(self.root / "work", "rev-parse", "HEAD"),
         )
         workspace.copy_memory(self.memory, self.ws / "memory-source")
+        workspace.copy_memory(
+            self.memory, self.ws / "memory-after", ["feedback-absorbed"]
+        )
         (self.ws / "judge-cwd").mkdir()
         snapshot = workspace.snapshot(self.real)
         (self.ws / cli.ISOLATION_FILE).write_text(json.dumps(snapshot))
@@ -645,6 +703,158 @@ class CommandLineTest(StagingTestCase):
         self.assertFalse(grading["draft"]["passed"])
         self.assertFalse(grading["judge"]["passed"])
         self.assertIn("needs draft", grading["judge"]["evidence"])
+
+    def test_runs_side_by_side_all_finish_and_are_graded(self) -> None:
+        code, _ = self.run_cli("cases", "--runs", "2", "--jobs", "4")
+        self.assertEqual(code, 0)
+        graded = sorted(
+            str(path.parent.relative_to(self.ws / "runs"))
+            for path in (self.ws / "runs").glob("*/*/*/grading.json")
+        )
+        self.assertEqual(
+            graded,
+            [
+                f"profile/{arm}/{n}"
+                for arm in ("after", "before")
+                for n in "12"
+            ],
+        )
+
+    def test_a_failed_run_is_named_and_the_others_still_finish(self) -> None:
+        self._write_case("broken", control=False)
+        prompt = self.cases_dir / "broken" / "prompt.md"
+        prompt.write_text(
+            prompt.read_text().replace(
+                "control:", "scaffold_script: scaffold.sh\ncontrol:"
+            )
+        )
+        (self.cases_dir / "broken" / "scaffold.sh").write_text("exit 1\n")
+        logging.disable(logging.NOTSET)
+        with self.assertLogs("evals.ab_runner", "ERROR") as logged:
+            code, _ = self.run_cli("cases")
+        self.assertEqual(code, 1)
+        log = "\n".join(logged.output)
+        self.assertIn("run failed: label=broken/before/1", log)
+        self.assertIn("stopped: 2 of 4 runs did not finish", log)
+        done = sorted(
+            path.parts[-4]
+            for path in (self.ws / "runs").glob("*/*/*/grading.json")
+        )
+        self.assertEqual(done, ["profile", "profile"])
+
+    def test_a_refused_token_starts_no_further_run(self) -> None:
+        refused = {
+            "init": False,
+            "stderr": "API Error: 401 authentication_error",
+            "exit": 1,
+        }
+        self.bin = fake_claude(self.root / "bin", [refused])
+        code, _ = self.run_cli("cases", "--runs", "3")
+        self.assertEqual(code, 1)
+        self.assertEqual(len(recorded_calls(self.root / "bin")), 1)
+
+    def test_no_run_starts_after_the_stop_time(self) -> None:
+        code, _ = self.run_cli(
+            "cases", "--stop-at", "2000-01-01T00:00:00+00:00"
+        )
+        self.assertEqual(code, 1)
+        self.assertEqual(recorded_calls(self.root / "bin"), [])
+        code, _ = self.run_cli(
+            "cases", "--stop-at", "2999-01-01T00:00:00+00:00"
+        )
+        self.assertEqual(code, 0)
+
+    def started_runs(self, *limits: str) -> int:
+        """Ask for three runs a setup when the first reports 60% used."""
+
+        def reading(share: float) -> dict[str, object]:
+            window = {"utilization": share, "resetsAt": time.time() + 7200}
+            windows = {"five_hour": window, "seven_day": window}
+            return {
+                "type": "rate_limit_event",
+                "rate_limit_info": {"unifiedWindows": windows},
+            }
+
+        events = [reading(0.1), reading(0.6), result_event("done")]
+        step = {"lines": events, "judge_lines": PLAN[0]["judge_lines"]}
+        self.bin = fake_claude(self.root / "bin", [step])
+        code, _ = self.run_cli("cases", "--runs", "3", *limits)
+        self.assertEqual(code, 1)
+        calls = recorded_calls(self.root / "bin")
+        return sum("--json-schema" not in call["argv"] for call in calls)
+
+    def test_a_used_share_of_the_week_holds_back_the_next_run(self) -> None:
+        self.assertEqual(self.started_runs("--week-limit", "0.5"), 1)
+
+    def test_a_used_five_hour_window_holds_back_the_next_run(self) -> None:
+        in_an_hour = datetime.datetime.fromtimestamp(
+            time.time() + 3600, datetime.UTC
+        )
+        started = self.started_runs(
+            "--window-limit", "0.5", "--stop-at", in_an_hour.isoformat()
+        )
+        self.assertEqual(started, 1)
+
+    def test_notes_are_copied_beside_the_memory_copy(self) -> None:
+        (self.ws / "notes-source").mkdir()
+        (self.ws / "notes-source" / "plan.md").write_text("a linked note\n")
+        self.run_cli("cases")
+        for arm in ("before", "after"):
+            seen = self.seen_folder(self.ws / "runs" / "profile" / arm / "1")
+            self.assertEqual(
+                (seen / "notes" / "plan.md").read_text(), "a linked note\n"
+            )
+
+    def plan_folder(self, *deleted: str) -> Path:
+        folder = self.root / "plan"
+        folder.mkdir()
+        (folder / "delete.txt").write_text("\n".join(deleted) + "\n")
+        return folder
+
+    def test_coverage_names_a_changed_memory_without_a_case(self) -> None:
+        folder = self.plan_folder(
+            "feedback-absorbed", "feedback-absorbed-later"
+        )
+        code, output = self.run_cli("coverage", "--after-memory", str(folder))
+        self.assertEqual(code, 1)
+        self.assertIn("without a case: ['feedback-absorbed-later']", output)
+        (folder / "exempt.txt").write_text("feedback-absorbed-later\n")
+        code, output = self.run_cli("coverage", "--after-memory", str(folder))
+        self.assertEqual(code, 0)
+        self.assertIn("without a case: []", output)
+
+    def control_case(self, source: str) -> None:
+        """A control case, which tests a memory that is meant to stay."""
+        self._write_case("control", control=True)
+        prompt = self.cases_dir / "control" / "prompt.md"
+        prompt.write_text(
+            prompt.read_text().replace("feedback-absorbed", source)
+        )
+
+    def test_a_control_case_does_not_cover_a_changed_memory(self) -> None:
+        self.control_case("feedback-absorbed-later")
+        folder = self.plan_folder("feedback-absorbed-later")
+        code, output = self.run_cli("coverage", "--after-memory", str(folder))
+        self.assertEqual(code, 1)
+        self.assertIn("without a case: ['feedback-absorbed-later']", output)
+
+    def test_staging_builds_the_after_memory_from_a_plan_or_the_cases(
+        self,
+    ) -> None:
+        settings = Settings(self.ws, self.cases_dir, self.real)
+        shutil.rmtree(self.ws / "memory-after")
+        self.control_case("reference-kept")
+        cli._stage_after_memory(settings, None)
+        after = self.ws / "memory-after"
+        self.assertTrue((after / "reference-kept.md").exists())
+        self.assertFalse((after / "feedback-absorbed.md").exists())
+        self.assertTrue((after / "feedback-absorbed-later.md").exists())
+        shutil.rmtree(after)
+        cli._stage_after_memory(
+            settings, self.plan_folder("feedback-absorbed-later")
+        )
+        self.assertTrue((after / "feedback-absorbed.md").exists())
+        self.assertFalse((after / "feedback-absorbed-later.md").exists())
 
     def test_a_second_run_needs_resume_and_then_repeats_nothing(self) -> None:
         self.run_cli("cases")

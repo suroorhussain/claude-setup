@@ -124,6 +124,27 @@ class LoadCaseTest(unittest.TestCase):
         with self.assertRaisesRegex(CaseError, "unsupported type"):
             load_case(write_case(self.root, "other", {"g": other}))
 
+    def test_grader_options_with_a_fixed_set_of_values_are_checked(
+        self,
+    ) -> None:
+        bad = {
+            "expect": "---\ntype: regex\nexpect: missing\n---\n\nx\n",
+            "scope": "---\ntype: regex\nscope: everything\n---\n\nx\n",
+            "min_count": "---\ntype: tool_used\ntool: B\nmin_count: 0\n---\n",
+        }
+        for option, text in bad.items():
+            folder = write_case(self.root, f"bad-{option}", {"g": text})
+            with self.assertRaisesRegex(CaseError, f"`{option}` must be"):
+                load_case(folder)
+        good = (
+            "---\ntype: regex\nexpect: absent\nscope: transcript\n---\n\nx\n"
+        )
+        loaded = load_case(write_case(self.root, "good-options", {"g": good}))
+        self.assertEqual(
+            loaded.graders[0].options,
+            {"expect": "absent", "scope": "transcript"},
+        )
+
     def test_tool_grader_needs_a_tool(self) -> None:
         no_tool = "---\ntype: tool_used\n---\n"
         with self.assertRaisesRegex(CaseError, "missing `tool`"):

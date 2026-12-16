@@ -5,9 +5,11 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import re
 import shutil
 import subprocess
 from collections.abc import Sequence
+from dataclasses import dataclass
 from pathlib import Path
 
 from evals.ab_runner.settings import RealPaths
@@ -19,6 +21,10 @@ PUSH_DISABLED_URL = "push-disabled://no-push-from-eval-clones"
 GIT_TIMEOUT_SECONDS = 600
 SCAFFOLD_TIMEOUT_SECONDS = 60
 INDEX_GLOBS = ("MEMORY.md", "*-index.md")
+INDEX_LINK = re.compile(r"\]\([\w.-]+\.md\)")
+DELETE_LIST = "delete.txt"
+INDEX_LINES = "index-lines.txt"
+EXEMPT_LIST = "exempt.txt"
 
 
 class WorkspaceError(Exception):
@@ -138,6 +144,81 @@ def copy_memory(
     for pattern in INDEX_GLOBS:
         for index in dest.glob(pattern):
             index.write_text(drop_index_lines(index.read_text(), omit))
+
+
+@dataclass(frozen=True)
+class MemoryPlan:
+    """The reviewed changes that turn the memory folder into the `after`
+    one.
+
+    Read from a folder that holds `delete.txt` (one memory name a line),
+    the full new text of every memory that is rewritten (`<name>.md`),
+    `index-lines.txt` (the new index line of a rewritten memory) and
+    `exempt.txt` (changed memories that need no test case).
+    """
+
+    deleted: tuple[str, ...]
+    rewritten: tuple[Path, ...]
+    index_lines: tuple[str, ...]
+    exempt: tuple[str, ...]
+
+    def changed(self) -> tuple[str, ...]:
+        """Names of every memory the plan deletes or rewrites."""
+        return (*self.deleted, *(path.stem for path in self.rewritten))
+
+
+def read_memory_plan(folder: Path) -> MemoryPlan:
+    if not (folder / DELETE_LIST).is_file():
+        raise WorkspaceError(f"memory plan has no {DELETE_LIST}: {folder}")
+    return MemoryPlan(
+        deleted=_listed(folder / DELETE_LIST),
+        rewritten=tuple(sorted(folder.glob("*.md"))),
+        index_lines=_listed(folder / INDEX_LINES),
+        exempt=_listed(folder / EXEMPT_LIST),
+    )
+
+
+def _listed(path: Path) -> tuple[str, ...]:
+    if not path.is_file():
+        return ()
+    lines = (line.strip() for line in path.read_text().splitlines())
+    return tuple(line for line in lines if line and not line.startswith("#"))
+
+
+def apply_memory_plan(source: Path, dest: Path, plan: MemoryPlan) -> None:
+    """Copy the memory folder to `dest` and apply the plan to the copy.
+
+    Raises:
+        WorkspaceError: when the plan names a memory the folder lacks.
+    """
+    unknown = [
+        name
+        for name in plan.changed()
+        if not (source / f"{name}.md").is_file()
+    ]
+    if unknown:
+        raise WorkspaceError(f"memory plan names no such memory: {unknown}")
+    copy_memory(source, dest, plan.deleted)
+    for path in plan.rewritten:
+        shutil.copyfile(path, dest / path.name)
+    for pattern in INDEX_GLOBS:
+        for index in dest.glob(pattern):
+            index.write_text(
+                replace_index_lines(index.read_text(), plan.index_lines)
+            )
+
+
+def replace_index_lines(text: str, lines: Sequence[str]) -> str:
+    """Swap each index line for the given line that links the same file."""
+    by_link = {_link(line): line for line in lines}
+    swapped = [by_link.get(_link(line), line) for line in text.splitlines()]
+    return "\n".join(swapped) + "\n"
+
+
+def _link(line: str) -> str:
+    """The `(name.md)` an index line links to, or the line itself."""
+    match = INDEX_LINK.search(line)
+    return match.group(0) if match else line
 
 
 def drop_index_lines(text: str, omitted: Sequence[str]) -> str:

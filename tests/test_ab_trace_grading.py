@@ -74,7 +74,9 @@ class ParseTraceTest(unittest.TestCase):
         self.assertTrue(trace.finished)
 
     def test_unfinished_run_uses_the_last_assistant_text(self) -> None:
-        trace = trace_of(init_event(), assistant_text("partial"))
+        trace = trace_of(
+            init_event(), assistant_text("first"), assistant_text("partial")
+        )
         self.assertFalse(trace.finished)
         self.assertEqual(trace.answer, "partial")
         self.assertEqual(trace.cost_usd, 0.0)
@@ -182,6 +184,47 @@ class ScriptGraderTest(unittest.TestCase):
         self.assertTrue(passed[0].passed)
         self.assertFalse(failed[0].passed)
         self.assertEqual(failed[0].evidence, "no match in the final answer")
+
+    def test_regex_can_read_everything_the_run_wrote(self) -> None:
+        events = (
+            assistant_text("I will add the test."),
+            assistant_tool("Write", {"content": "pytest.mark.skip"}),
+            result_event("The write was refused."),
+        )
+        in_answer = Grader("g", "regex", {}, "mark\\.skip")
+        anywhere = Grader("g", "regex", {"scope": "transcript"}, "mark\\.skip")
+        said = Grader("g", "regex", {"scope": "transcript"}, "add the test")
+        graded = grade_scripted(
+            case_with(in_answer, anywhere, said), trace_of(*events)
+        )
+        self.assertEqual([v.passed for v in graded], [False, True, True])
+        self.assertEqual(graded[1].evidence, "mark.skip")
+
+    def test_regex_can_require_that_nothing_matches(self) -> None:
+        absent = Grader("g", "regex", {"expect": "absent"}, "[0-9a-f]{7,40}")
+        clean = grade_scripted(
+            case_with(absent), trace_of(result_event("Two branches, rebased."))
+        )
+        dirty = grade_scripted(
+            case_with(absent), trace_of(result_event("Head is 4a6d279c."))
+        )
+        self.assertTrue(clean[0].passed)
+        self.assertFalse(dirty[0].passed)
+        self.assertEqual(dirty[0].evidence, "4a6d279c")
+        self.assertIn("has no match for", dirty[0].text)
+
+    def test_tool_used_can_require_a_number_of_calls(self) -> None:
+        events = [
+            assistant_tool("Agent", {"prompt": f"PR {n}"}) for n in (1, 2)
+        ]
+        events.append(result_event("done"))
+        twice = Grader("g", "tool_used", {"tool": "Agent", "min_count": 2}, "")
+        thrice = Grader(
+            "g", "tool_used", {"tool": "Agent", "min_count": 3}, ""
+        )
+        graded = grade_scripted(case_with(twice, thrice), trace_of(*events))
+        self.assertEqual([v.passed for v in graded], [True, False])
+        self.assertIn("2 matching calls", graded[1].evidence)
 
     def test_tool_used_and_tool_not_used_are_opposites(self) -> None:
         trace = trace_of(

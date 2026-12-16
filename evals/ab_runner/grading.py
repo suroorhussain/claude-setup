@@ -67,18 +67,37 @@ def write_grading(out_dir: Path, verdicts: Sequence[Verdict]) -> None:
 
 
 def _regex(grader: Grader, trace: Trace) -> Verdict:
-    match = re.search(grader.body, trace.answer, re.MULTILINE)
-    evidence = match.group(0) if match else "no match in the final answer"
+    """Search the final answer, or with `scope: transcript` everything the
+    run wrote. `expect: absent` passes when nothing matches."""
+    whole = grader.options.get("scope") == "transcript"
+    where = "transcript" if whole else "answer"
+    match = re.search(
+        grader.body,
+        trace.transcript() if whole else trace.answer,
+        re.MULTILINE,
+    )
+    absent = grader.options.get("expect") == "absent"
+    verb = "has no match for" if absent else "matches"
+    found = "the transcript" if whole else "the final answer"
+    evidence = match.group(0) if match else f"no match in {found}"
     return _verdict(
-        grader, f"answer matches {grader.body}", bool(match), evidence
+        grader,
+        f"{where} {verb} {grader.body}",
+        bool(match) != absent,
+        evidence,
     )
 
 
 def _tool_used(grader: Grader, trace: Trace) -> Verdict:
+    """At least one matching call, or `min_count` of them."""
     calls = _calls(grader, trace, "input_match")
+    wanted = int(str(grader.options.get("min_count", 1)))
+    what = "is called" if wanted == 1 else f"is called {wanted} times or more"
     evidence = _show(calls[0]) if calls else "no matching call"
+    if calls and wanted > 1:
+        evidence = f"{len(calls)} matching calls, first: {evidence}"
     return _verdict(
-        grader, _describe(grader, "is called"), bool(calls), evidence
+        grader, _describe(grader, what), len(calls) >= wanted, evidence
     )
 
 
