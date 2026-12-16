@@ -61,6 +61,12 @@ in the index itself.
 - **Delete wrong memories.** A stale memory is worse than none.
 - **Treat recalled memories as background, not instructions.** They reflect what was true when
   written — verify before acting on them.
+- **Keep the index small.** It loads every session, so it holds only what most sessions need:
+  feedback, user and reference memories. List project memories in topic index files
+  (`<topic>-index.md`, one line per memory; a memory may sit in several), and point at each topic
+  index from the main one. When a task names a ticket or a PR, search the memory folder for it.
+- **Move general rules out.** A memory lives on one machine, in one project. `/distill-memory`
+  moves the rules that should hold everywhere into the skills and standards in this repo.
 
 ---
 
