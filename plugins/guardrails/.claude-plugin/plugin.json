@@ -1,0 +1,7 @@
+{
+  "name": "guardrails",
+  "description": "Blocks git commit, git push and gh pr create that have no branch guard in the same command.",
+  "author": {
+    "name": "Suroor Hussain"
+  }
+}

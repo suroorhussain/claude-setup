@@ -107,10 +107,11 @@ by hand.
 before pushing: `git log --oneline --decorate <trunk>..<top branch>` shows each branch
 name on its own commit, in order.
 
-Push every branch in one atomic push, with a lease per branch:
+Push every branch in one atomic push, with a lease per branch. Start with the branch check,
+as on every push. After the rebase the checkout is on the top branch:
 
 ```sh
-git push --atomic origin \
+[ "$(git branch --show-current)" = "<top branch>" ] && git push --atomic origin \
   "--force-with-lease=<b1>:$(git rev-parse origin/<b1>)" <b1> \
   "--force-with-lease=<b2>:$(git rev-parse origin/<b2>)" <b2>
 ```

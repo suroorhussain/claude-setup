@@ -54,7 +54,7 @@ Greet briefly and show the menu. Use `AskUserQuestion` with these options:
 | **Operating contract** | "Claude on a leash" — plan first, confirm, evidence, no autopilot |
 | **Standards skills** | The coding/architecture/prompt/LLM standards Claude reads before working |
 | **`/project-init`** | How the per-project setup interview works, what it writes |
-| **Plugins** | The team plugin set (`superpowers`, `feature-dev`, `frontend-design`, `caveman`, `claude-mem`) and how `install.sh` installs them |
+| **Plugins** | The team plugin set (`superpowers`, `feature-dev`, `frontend-design`, `caveman`, `claude-mem`, `guardrails`) and how `install.sh` installs them |
 | **MCP servers** | Wiring Atlassian (one server for Jira, Confluence, …) / GitLab / Azure DevOps into Claude, why GitHub uses `gh` instead, and what each Figma plan allows |
 | **Settings & guardrails** | `settings.json.template`, plan-mode default, bypass-disabled |
 | **Customising / forking** | How to adapt the package for your team |

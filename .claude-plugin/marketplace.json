@@ -1,0 +1,14 @@
+{
+  "name": "claude-setup",
+  "description": "Plugins that ship with the claude-setup package.",
+  "owner": {
+    "name": "Suroor Hussain"
+  },
+  "plugins": [
+    {
+      "name": "guardrails",
+      "source": "./plugins/guardrails",
+      "description": "Blocks git commit, git push and gh pr create that have no branch guard in the same command."
+    }
+  ]
+}

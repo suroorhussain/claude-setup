@@ -18,6 +18,9 @@ claude plugin install caveman@caveman
 claude plugin install claude-mem@thedotmack
 ```
 
+`install.sh` also installs `guardrails`, the branch guard hook that ships in this repo. See the
+README.
+
 Check what's installed with `claude plugin list`, and add or remove plugins with `/plugin`. The
 lists live in the `MARKETPLACES` / `PLUGINS` arrays at the top of `install.sh`.
 

@@ -44,11 +44,15 @@ natural fit for a Claude setup, no extra tooling. It:
 ### Claude stays on a leash
 
 The team wanted to block "autopilot" Claude — both auto-accept-edits and autonomous/bypass-permissions
-runs. Implemented two ways:
+runs. Implemented three ways:
 - **Harness config** — `settings.json.template` sets `defaultMode: plan` and
   `disableBypassPermissionsMode: disable`.
 - **Behavioural contract** — `global/CLAUDE.md` opens with an operating contract: plan first, confirm
   before acting, no auto-accept edits, evidence before assertions.
+- **Hook** — the `guardrails` plugin blocks `git commit`, `git push` and `gh pr create` unless
+  the same command checks the branch first. It is a tripwire for one common slip, not a
+  security boundary. It is a plugin so that `install.sh` can add and remove it without
+  editing anyone's `settings.json`.
 
 Orgs wanting un-overridable enforcement can place `settings.json` in the managed-settings location.
 
@@ -73,6 +77,9 @@ global/CLAUDE.md            operating contract + architecture quick ref      →
 global/skills/*             deep standards references                        → ~/.claude/skills/
 skills/project-init/        the interview skill + the conditional template   → ~/.claude/skills/
 settings/settings.json.template   harness guardrails
+plugins/guardrails/         the branch guard hook, installed as a plugin from this clone
+.claude-plugin/marketplace.json   lets `claude plugin install` find that plugin
+tests/                      unit tests for the hook, run in CI
 docs/                       memory + hooks pattern, plugins, MCP servers
 install.sh                  installs the global layer, idempotent, backs up, overwrites settings only on request
 ```

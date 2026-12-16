@@ -19,11 +19,13 @@ CLAUDE_DIR="${HOME}/.claude"
 STAMP="$(date +%Y%m%d-%H%M%S)"
 
 # Marketplaces are added before plugins: a fresh machine doesn't have the official one
-# registered until Claude Code's first interactive launch.
+# registered until Claude Code's first interactive launch. The last entry is this clone:
+# the guardrails plugin loads from it, so the clone has to stay where it is.
 MARKETPLACES=(
   anthropics/claude-plugins-official
   JuliusBrussee/caveman
   thedotmack/claude-mem
+  "${REPO_DIR}"
 )
 PLUGINS=(
   superpowers@claude-plugins-official
@@ -31,6 +33,7 @@ PLUGINS=(
   frontend-design@claude-plugins-official
   caveman@caveman
   claude-mem@thedotmack
+  guardrails@claude-setup
 )
 
 say()  { printf '  %s\n' "$*"; }
@@ -171,6 +174,10 @@ else
   say "claude CLI not on PATH — install Claude Code, then run:"
   for source in "${MARKETPLACES[@]}"; do say "  claude plugin marketplace add ${source}"; done
   for plugin in "${PLUGINS[@]}"; do say "  claude plugin install ${plugin}"; done
+fi
+if ! command -v python3 >/dev/null 2>&1; then
+  say "note: python3 is not on PATH. The guardrails branch check needs it; without it the"
+  say "hook can't start and blocks nothing."
 fi
 
 head "Done"

@@ -38,7 +38,8 @@ cd claude-team-setup
 
 `install.sh` drops the global layer into `~/.claude/`, backing up anything it would overwrite and
 leaving symlinked files alone. It installs the team plugins with the `claude plugin` CLI, so have
-Claude Code installed first. Restart Claude Code afterwards.
+Claude Code installed first. Restart Claude Code afterwards. Keep the clone where it is: the
+`guardrails` plugin loads from it.
 
 If you already have a `~/.claude/settings.json`, `install.sh` leaves it untouched by default. Two
 flags change that:
@@ -83,6 +84,12 @@ claude-team-setup/
 │       └── SKILL.md
 ├── settings/
 │   └── settings.json.template        # harness settings — blocks autonomous / bypass modes
+├── .claude-plugin/
+│   └── marketplace.json              # lets `claude plugin install` find the plugin below
+├── plugins/
+│   └── guardrails/                   # the branch guard hook, installed as a plugin
+├── tests/                            # unit tests for the hook
+├── .github/workflows/ci.yml          # runs the tests on every PR
 └── docs/
     ├── memory-pattern.md             # persistent memory + hooks patterns
     ├── plugins.md                    # suggested Claude Code plugins
@@ -113,10 +120,54 @@ This package deliberately blocks "autopilot" Claude:
   `settings.json`, run `./install.sh --merge-settings` to apply them.
 - `global/CLAUDE.md` makes it a behavioural contract: plan first, confirm before acting, no
   auto-accept edits, every claim backed by evidence.
+- The `guardrails` plugin blocks `git commit`, `git push` and `gh pr create` unless the same
+  command checks the branch first. See "The branch guard" below.
 
 For orgs that want **hard** enforcement (developers can't override it), put `settings.json` in the
 managed/enterprise settings location instead of the user location — see the Claude Code settings
 docs.
+
+## The branch guard: the `guardrails` plugin
+
+Claude can commit on the wrong branch: the checkout was switched while the session waited, or
+Claude assumed a branch without looking. The plugin's hook blocks `git commit`, `git push` and
+`gh pr create` unless the same command checks the branch first:
+
+```sh
+[ "$(git branch --show-current)" = "<branch>" ] && git commit -m "…"
+```
+
+A blocked command costs one retry: Claude reads the hook's message and runs the command again
+with the check. If the checkout is on another branch, the check fails, nothing runs, and Claude
+is told to stop and ask you.
+
+`install.sh` installs the plugin from this clone. To install it by hand:
+
+```bash
+claude plugin marketplace add /path/to/this/clone
+claude plugin install guardrails@claude-setup
+```
+
+Things to know:
+
+- It needs `python3` (3.9 or later) on `PATH`. Without it the hook can't start, Claude Code
+  shows a notice, and nothing is blocked.
+- The plugin loads from the clone. Keep the clone in place; `git pull` updates the hook.
+- Allow rules for `git` don't cover a command that starts with the check (seen on Claude Code
+  2.1.333), so expect a permission prompt for it. That fits the confirm-before-acting rule.
+- The check compares with the branch name itself. A variable on that side is blocked.
+- `git commit --help` and the like pass.
+- Turn it off with `claude plugin disable guardrails@claude-setup`.
+
+Known limits:
+
+- The hook reads the command's text. It doesn't see a commit made inside `bash -c '…'`, a
+  script file, `eval`, `xargs`, an alias, a git MCP tool or the IDE.
+- Other valid ways to check the branch are blocked and cost one retry:
+  `if [ … ]; then git commit; fi`, `[ … ] || exit 1; git commit`, a check followed by `;`.
+- It doesn't know which branch is the right one. That stays with you and the skills.
+- It is a tripwire for a common slip, not a security boundary. Use permission rules to
+  enforce an allow or a deny.
 
 ## Explore interactively — `/explain-setup`
 
@@ -160,7 +211,8 @@ someone new to the package.
 
 - `docs/plugins.md` — the Claude Code plugins worth knowing about, with honest "when to use it".
   `install.sh` installs the team plugins (`superpowers`, `feature-dev`, `frontend-design`,
-  `caveman`, `claude-mem`) with the `claude plugin` CLI.
+  `caveman`, `claude-mem`) with the `claude plugin` CLI, plus `guardrails`, which ships in
+  this repo.
 - `docs/mcp-servers.md` — connecting Claude to Atlassian (Jira, Confluence, …) and GitLab, plus
   Azure DevOps and Figma per project via `/project-init`, and what each Figma plan allows. GitHub
   goes through the `gh` CLI instead of an MCP server.
