@@ -43,6 +43,10 @@ Inspect the repository. Detect, don't ask, wherever possible:
 | Test framework | `pytest`/`vitest`/`jest`/`go test` config, test directories |
 | Migrations | `alembic/`, `migrations/`, `prisma/`, Flyway/Liquibase config |
 | CI system | `.github/workflows/`, `.gitlab-ci.yml`, `azure-pipelines.yml`, `.circleci/` |
+| What CI runs | every CI workflow file: its triggers and branch filters, and the command each job runs. Compare with the test suites and checks the repo has, and list the ones no job runs |
+| Remotes | `git remote -v`: more than one remote, and whether they belong to different owners |
+| Merge methods (GitHub) | `gh repo view --json mergeCommitAllowed,squashMergeAllowed,rebaseMergeAllowed,deleteBranchOnMerge` |
+| The project's own rules | a contributing guide, a standards or guideline document, issue and PR templates, lint and formatter config |
 | VCS host | the `git remote -v` URL (`github.com`, `gitlab.com`, `dev.azure.com`, `bitbucket.org`) |
 | LLM usage | `anthropic` / `openai` / `langfuse` deps, a `prompts/` directory |
 | Existing MCP config | `.mcp.json` |
@@ -63,6 +67,26 @@ only what code cannot reveal — keep it to the essentials:
    layer doesn't exist, say so in the file rather than inventing one.
 4. **Integration tests** — separate from unit tests? Sets `has_integration_tests` and its command.
 
+Ask the next five only where they apply. Show what you detected and ask the developer to
+confirm or correct it.
+
+5. **What CI runs** (when there is CI) — list the suites and checks CI runs, the ones no job
+   runs, and whether a PR whose base isn't the default branch gets CI at all. Record what the
+   workflow files do, not what the team believes they do, and tell the developer where the
+   two differ. Sets `{{CI_RUNS}}`, `{{CI_GAPS}}` and `{{CI_ON_OTHER_BASES}}`.
+6. **Merging** — which merge methods the repo allows, and any rule for one kind of PR, such
+   as "a promotion PR is never squashed". On GitHub, read the methods with `gh`; if `gh`
+   isn't signed in or the host is another one, ask. Sets `{{MERGE_RULE}}`.
+7. **A second remote** (when `git remote -v` shows more than one) — which remote takes the
+   team's branches and PRs, and which belongs to another organisation and is never pushed
+   to without being asked. Sets `has_second_remote` and `{{REMOTES_RULE}}`.
+8. **Pages to keep current** — is there a wiki or docs page that describes what the code
+   does today? Sets `has_living_pages` and `{{LIVING_PAGES}}` (each page with its link or path).
+9. **The project's own guidelines** (when you found a guideline document, or lint config
+   that differs from the global standards) — name what differs and ask which applies. On a
+   company project the company's guideline usually stays. Sets `has_own_guidelines`,
+   `{{OWN_GUIDELINES}}` and `{{GUIDELINE_PRECEDENCE}}`.
+
 ## Step 4 — Issue tracker
 
 Ask: **"What issue tracker does this project use?"** — GitHub Issues / GitLab Issues / Jira /
@@ -78,6 +102,11 @@ This drives:
   for Jira: *"PR for review — push the branch, open a PR and link the Jira issue key in the
   title/description"*; for Azure DevOps: *"PR for review — push the branch, open a pull request with
   `az repos pr create` and link the work item"*
+
+When there is a tracker, also ask: **"Is the ticket format written down anywhere?"** Record
+where (a page, a template in the repo), or that none is written and new tickets copy the
+headings of the team's recent ones. Ask about summary prefixes and any marker the team uses
+for a ticket that is superseded. Sets `{{TICKET_FORMAT}}` and `{{TICKET_CONVENTIONS}}`.
 
 ## Step 5 — What are you building?
 
@@ -166,7 +195,7 @@ current docs if anything looks stale — MCP offerings change.
 
 Based on the detected stack, recommend Claude Code plugins (`{{SUGGESTED_PLUGINS}}` and a closing
 message). `install.sh` already installs the team set (`superpowers`, `feature-dev`,
-`frontend-design`, `caveman`, `claude-mem`) — run `claude plugin list` to see what's there and
+`frontend-design`, `caveman`, `claude-mem`, `guardrails`) — run `claude plugin list` to see what's there and
 suggest only what's missing. Rough mapping (all from the `claude-plugins-official` marketplace
 unless noted):
 

@@ -67,6 +67,22 @@ These are the team process rules. They are mandatory.
 8. **{{PR_REVIEW_RULE}}**
 9. **Before the next ticket** — make sure open {{PR_NOUN}}s are merged.
 10. **The human merges** — never merge a {{PR_NOUN}} yourself unless explicitly told to.
+11. **Merge method** — {{MERGE_RULE}}
+
+<!-- IF: has_second_remote -->
+### Remotes
+
+{{REMOTES_RULE}}
+
+Name the remote and the branch on every push.
+<!-- END IF -->
+
+<!-- IF: issue_tracker != none -->
+### Tickets
+
+- **Format**: {{TICKET_FORMAT}}
+- {{TICKET_CONVENTIONS}}
+<!-- END IF -->
 
 ## Architecture
 
@@ -118,9 +134,30 @@ corrupt the user's work" rules.
   type checking, import/architecture rules, unit tests.
 - Pre-commit hooks cover the same checks locally. Pre-commit can be bypassed; CI cannot.
 - When adding a new rule, ask: "can this be a pre-commit hook or CI step?" If yes, implement it there.
+- **What CI runs**: {{CI_RUNS}}
+- **What CI doesn't run**: {{CI_GAPS}} A green check is no evidence for these. Run them
+  locally before saying they pass.
+- **A {{PR_NOUN}} whose base isn't the default branch**: {{CI_ON_OTHER_BASES}}
 <!-- ELSE -->
 - No CI is configured yet. Set up pre-commit hooks for formatting, linting, type checking, and unit
   tests as a first step, and add a CI pipeline as soon as the project has a remote.
+<!-- END IF -->
+
+<!-- IF: has_living_pages -->
+## Pages to Keep Current
+
+These pages describe what the code does today. Update them in the same {{PR_NOUN}} as the
+change they describe:
+
+{{LIVING_PAGES}}
+<!-- END IF -->
+
+<!-- IF: has_own_guidelines -->
+## This Project's Own Guidelines
+
+{{OWN_GUIDELINES}}
+
+Where one of these conflicts with the global standards: {{GUIDELINE_PRECEDENCE}}
 <!-- END IF -->
 
 <!-- IF: has_deploy -->

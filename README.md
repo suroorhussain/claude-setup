@@ -196,7 +196,7 @@ someone new to the package.
 1. **Detect** — analyses the current repo (or a shallow-cloned URL): language, package manager,
    frontend/backend, datastores, test framework, CI system, VCS host.
 2. **Confirm the gaps** — shows what it detected, asks only what code can't reveal (branching model,
-   deployment, architecture shape).
+   deployment, architecture shape), and confirms what it read about CI, merge methods and remotes.
 3. **Issue tracker** — GitHub Issues / GitLab Issues / Jira / Azure Boards / none → conditions the process
    rules.
 4. **"What are you building?"** — free text → a `Project Context` section so Claude has domain
