@@ -113,7 +113,8 @@ planned sequence, and show the literal new text before editing.
 
 - **A deviation found while building is a comment on the ticket.** The description and the
   acceptance criteria stay as agreed, so a reader can tell the agreed scope from the
-  delivered one. A major overhaul is the exception and gets a rewrite.
+  delivered one. A major overhaul is the exception and gets a rewrite. The pull request's
+  description calls it out too. Say so to the user when you draft the comment.
 - A trivial extra that adds value needs no ticket. A non-trivial extra that the ticket
   doesn't need in order to work gets its own ticket.
 - A superseded subtask is renamed with the project's "to delete" prefix when the tracker
