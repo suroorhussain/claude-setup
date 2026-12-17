@@ -23,7 +23,7 @@ Three things hold throughout:
 
 | Situation | Read |
 |---|---|
-| Writing or restructuring a contract page | [references/contract-page.md](references/contract-page.md) |
+| Writing or restructuring a contract page, or a design page that several parts build from | [references/contract-page.md](references/contract-page.md) |
 | Editing a diagram in Lucid | [references/lucid-diagrams.md](references/lucid-diagrams.md) |
 
 ## 1. Which kind of page
@@ -61,6 +61,12 @@ Three things hold throughout:
 
 - **Say what each part does, not how.** A design page carries no file paths, no function
   or hook names, and no library options. Those belong to the engineer who builds it.
+- **A design page that several parts build from uses the contract page layout too**,
+  unless the project has its own layout for design pages. Read
+  [references/contract-page.md](references/contract-page.md). Name operations and errors
+  by what they mean, say for each part what it does and what it MUST NOT do, and put
+  routes, status codes and runtime details in the last section, labelled as not part of
+  the contract.
 - A ground-level trap found while researching goes to the implementing ticket as a
   proposed comment, not on the page.
 - **Leave out what can't be built.** A feature in a mock-up that the API can't support
