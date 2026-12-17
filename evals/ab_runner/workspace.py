@@ -17,6 +17,7 @@ from evals.ab_runner.settings import RealPaths
 logger = logging.getLogger(__name__)
 
 MINIMUM_FREE_BYTES = 5 * 1024**3
+REMOTE_HEAD = "refs/remotes/origin/HEAD"
 PUSH_DISABLED_URL = "push-disabled://no-push-from-eval-clones"
 GIT_TIMEOUT_SECONDS = 600
 SCAFFOLD_TIMEOUT_SECONDS = 60
@@ -46,10 +47,13 @@ def clone_pinned(source: Path, dest: Path, commit: str) -> None:
 
     The clone reads `source` and never writes to it. Remote-tracking refs
     are copied too, so a commit only reachable from them can be pinned.
+    The default branch is the one `source` records for its own remote. Git
+    would otherwise take whatever branch `source` has checked out.
     """
     if dest.exists():
         raise WorkspaceError(f"already cloned, remove it first: {dest}")
     fetch_url = _git(source, "remote", "get-url", "origin").strip()
+    default = _default_branch(source)
     _git(
         None,
         "clone",
@@ -64,10 +68,21 @@ def clone_pinned(source: Path, dest: Path, commit: str) -> None:
         str(source),
         "+refs/remotes/origin/*:refs/remotes/origin/*",
     )
+    if default:
+        _git(dest, "symbolic-ref", REMOTE_HEAD, default)
     _git(dest, "checkout", "--detach", commit)
     _git(dest, "remote", "set-url", "origin", fetch_url)
     _git(dest, "remote", "set-url", "--push", "origin", PUSH_DISABLED_URL)
     logger.info("cloned: dest=%s commit=%s", dest, commit)
+
+
+def _default_branch(repo: Path) -> str | None:
+    """The ref `repo` records as its remote's default branch, if any."""
+    try:
+        return _git(repo, "symbolic-ref", REMOTE_HEAD).strip()
+    except WorkspaceError:
+        logger.warning("no default branch recorded for origin: repo=%s", repo)
+        return None
 
 
 def clone_for_run(
@@ -101,7 +116,7 @@ def clone_for_run(
     _git(
         dest,
         "symbolic-ref",
-        "refs/remotes/origin/HEAD",
+        REMOTE_HEAD,
         f"refs/remotes/{default}",
     )
 

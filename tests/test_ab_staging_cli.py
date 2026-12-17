@@ -720,6 +720,25 @@ class CommandLineTest(StagingTestCase):
             ],
         )
 
+    def test_the_clone_keeps_the_remote_default_branch(self) -> None:
+        source = self.root / "elsewhere"
+        commit = make_repo(source)
+        git(source, "update-ref", "refs/remotes/origin/trunk", commit)
+        git(source, "update-ref", "refs/remotes/origin/feature", commit)
+        git(
+            source,
+            "symbolic-ref",
+            "refs/remotes/origin/HEAD",
+            "refs/remotes/origin/trunk",
+        )
+        git(source, "checkout", "-q", "-b", "feature")
+        shared, run = self.root / "shared", self.root / "run"
+        workspace.clone_pinned(source, shared, commit)
+        workspace.clone_for_run(shared, run, "work", commit, None)
+        refs = git(run, "for-each-ref", "--format=%(refname)", "refs/remotes")
+        self.assertIn("refs/remotes/origin/trunk", refs)
+        self.assertNotIn("feature", refs)
+
     def test_a_failed_run_is_named_and_the_others_still_finish(self) -> None:
         self._write_case("broken", control=False)
         prompt = self.cases_dir / "broken" / "prompt.md"
@@ -741,6 +760,14 @@ class CommandLineTest(StagingTestCase):
             for path in (self.ws / "runs").glob("*/*/*/grading.json")
         )
         self.assertEqual(done, ["profile", "profile"])
+
+        (self.cases_dir / "broken" / "scaffold.sh").write_text(
+            "[ ! -e built-twice ] && touch built-twice\n"
+        )
+        code, _ = self.run_cli("cases", "--resume")
+        self.assertEqual(code, 0)
+        seen = self.seen_folder(self.ws / "runs" / "broken" / "before" / "1")
+        self.assertEqual(len(list(seen.glob("*/built-twice"))), 1)
 
     def test_a_refused_token_starts_no_further_run(self) -> None:
         refused = {

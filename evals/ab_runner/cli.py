@@ -369,13 +369,19 @@ def _read_rules(seen: Path, config: Path) -> tuple[str, ...]:
 
 def _materialize(settings: Settings, case: Case, spec: RunSpec) -> None:
     """Create the run's repository and memory copy, unless a resume has
-    them."""
+    them.
+
+    A resume keeps the folder of a finished run only. Any other folder may
+    be half-built or half-used, so it is built again.
+    """
     if spec.cwd.exists():
         if not settings.resume:
             raise StoppedError(
                 f"{spec.out_dir} exists; pass --resume or use a new workspace"
             )
-        return
+        if load_finished(spec):
+            return
+        shutil.rmtree(spec.memory_dir.parent)
     root = settings.workspace
     branch = BRANCH_PREFIX + _digest(spec.label)
     workspace.clone_for_run(
