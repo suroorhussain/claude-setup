@@ -74,8 +74,9 @@ These add to the operating rules above. Each one comes from a correction that ha
 - **The rule before the examples.** For a behaviour proposal, state the rule for each case first
   (allowed, forbidden, stored as). Examples only illustrate it.
 - **Handovers hold stable facts**: decisions and their reasons, what was deliberately left out, the
-  commands that verify the work. Leave out commit hashes, counts and CI states, and give the command
-  that finds them.
+  commands that verify the work. Leave out anything that changes on its own, next steps included:
+  commit hashes, counts, CI, review and merge state, what a branch holds. Give the command that
+  finds it instead.
 
 ### Files and data
 - **Planning files stay local.** A plan, spec or design draft written while planning a task is never

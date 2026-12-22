@@ -152,8 +152,9 @@ Nothing untested is posted.
 
 ## 6. Draft
 
-Read [references/comment-style.md](references/comment-style.md). Mark each comment either as
-a required change or as "Good to have, not blocking". When one bigger change makes several
+Read [references/comment-style.md](references/comment-style.md). A required change carries no
+label: its first line says what to do. An optional one starts with "Good to have, not
+blocking". When one bigger change makes several
 smaller findings moot, such as a built-in feature replacing custom code, draft only that
 comment and list the others as dropped.
 

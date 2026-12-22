@@ -27,6 +27,8 @@ Three things hold throughout:
 
 ## 1. Committing
 
+- **Before the first commit of a change**, run section 9 of `implementing-changes` ("Before
+  handing over") if it hasn't run in this session.
 - **Check the branch in the same command** as every commit, push and PR creation:
   `[ "$(git branch --show-current)" = "<branch>" ] && git commit …`. Printing the branch
   isn't a check. The user may have switched branches in the same checkout while the session
@@ -102,8 +104,9 @@ Three things hold throughout:
 - Run the self-review from the `reviewing-prs` skill (its `references/self-review.md`): a
   subagent on Sonnet, the whole review shown in chat, nothing posted to the PR.
 - Never skip it to save usage. If it can't run, say so.
-- The user decides which findings to apply. The ones not taken go at the end of the PR
-  body, each with its reason (see the body reference).
+- The user decides which findings to apply. Say so when you show the findings, and say that
+  the ones not taken go at the end of the PR body, each with its reason (see the body
+  reference). Add them there once the user has decided.
 
 ## 6. When reviewers respond
 
