@@ -6,6 +6,10 @@ commands without a branch guard before it in the same && chain:
 
     [ "$(git branch --show-current)" = "<branch>" ] && git commit ...
 
+The branch may also be a variable set to a literal earlier in the command,
+and a guard followed by `|| exit 1` or `|| { ...; exit 1; }` covers every
+command after it, because the shell has ended when the branch is wrong.
+
 The hook reads the command text only and never runs git. It can't know
 which branch is meant. It makes the caller name that branch in the command,
 so the shell checks it at the moment the command runs.
@@ -75,6 +79,10 @@ GUARD_PATTERN = (
     rf"|{LITERAL_SIDE}\s+==?\s+{BRANCH_SIDE})(?:\s+\]\]?)?"
 )
 GUARD = re.compile(GUARD_PATTERN)
+VARIABLE = re.compile(r'"?\$(?:(\w+)|\{(\w+)\})"?')
+LITERAL_VALUE = re.compile(r"[\w./@+%,-]*")
+# An exit followed by one of these runs in a subshell and ends only that.
+SUBSHELL_AFTER = frozenset({"|", "&"})
 
 # Used only on text the scanner can't read, such as an unclosed quote.
 FALLBACK_GATED = re.compile(
@@ -377,33 +385,144 @@ def gated_command(words: list[str]) -> str:
     return ""
 
 
-def is_guard(words: list[str]) -> bool:
+def literal_assignments(words: list[str]) -> dict[str, str | None]:
+    """Read a command made only of assignments, such as B=main.
+
+    Returns:
+        Each name with its value, or with None when the value is computed
+        or holds a space, so the name no longer stands for a literal. An
+        empty dict when the command does more than assign.
+    """
+    if not words or not all(ASSIGNMENT.match(word) for word in words):
+        return {}
+    values: dict[str, str | None] = {}
+    for word in words:
+        name, value = word.split("=", 1)
+        literal = plain(value)
+        values[name] = literal if LITERAL_VALUE.fullmatch(literal) else None
+    return values
+
+
+def resolve(word: str, known: dict[str, str]) -> str:
+    """Replace a variable set to a literal with that literal, quoted."""
+    match = VARIABLE.fullmatch(word)
+    if match is None:
+        return word
+    name = match.group(1) or match.group(2)
+    return f'"{known[name]}"' if name in known else word
+
+
+def is_guard(words: list[str], known: dict[str, str] | None = None) -> bool:
     """Say whether the words compare the current branch with a literal."""
-    return GUARD.fullmatch(" ".join(words)) is not None
+    resolved = [resolve(word, known or {}) for word in words]
+    return GUARD.fullmatch(" ".join(resolved)) is not None
 
 
-def unguarded(text: str, guarded: bool = False) -> list[str]:
+def count_leading(words: list[str], brace: str) -> int:
+    count = 0
+    while count < len(words) and words[count] == brace:
+        count += 1
+    return count
+
+
+class Coverage:
+    """Follow which commands of one level of shell text a guard covers.
+
+    Attributes:
+        outer: Whether a guard in the enclosing command covers the text.
+        known: Variables set to a literal so far, by name.
+        chain: Whether a guard earlier in the current && chain covers it.
+        held: Whether a guard that ends the shell when it fails came
+            earlier. It covers every later command at this level.
+    """
+
+    def __init__(self, outer: bool, known: dict[str, str]) -> None:
+        self.outer = outer
+        self.known = dict(known)
+        self.chain = outer
+        self.held = False
+        self._after_guard = False
+        self._exit_ahead = False
+        self._group_depth = 0
+        self._group_exits = False
+
+    @property
+    def covered(self) -> bool:
+        return self.chain or self.held
+
+    def visit(self, command: SimpleCommand) -> list[str]:
+        """Take the next command and list its gated commands left bare."""
+        self._start(command.separator)
+        found: list[str] = []
+        for inner in command.nested:
+            found += unguarded(inner, self.covered, self.known)
+        words = command_words(command.words)
+        self._track_exit(command, words)
+        self._learn(command.words)
+        if is_guard(words, self.known):
+            self.chain = self._after_guard = True
+        elif not self.covered and gated_command(words):
+            found.append(gated_command(words))
+        return found
+
+    def _start(self, separator: str) -> None:
+        if self._exit_ahead:
+            self.held = self.held or separator not in SUBSHELL_AFTER
+            self._exit_ahead = False
+        if separator != "&&":
+            self.chain = self.outer
+
+    def _track_exit(self, command: SimpleCommand, words: list[str]) -> None:
+        """Note an exit that runs only when the guard before it fails."""
+        if self._group_depth:
+            self._track_group(command.words, words, command.separator)
+        elif self._after_guard and command.separator == "||":
+            if command.words[:1] == ["{"]:
+                self._group_exits = False
+                self._track_group(command.words, words, "")
+            elif words[:1] == ["exit"]:
+                self._exit_ahead = True
+        self._after_guard = False
+
+    def _track_group(
+        self, raw: list[str], words: list[str], separator: str
+    ) -> None:
+        """Follow a { } group after a guard, and whether it always exits."""
+        self._group_depth += count_leading(raw, "{")
+        top_level = self._group_depth == 1 and separator in ("", ";", "\n")
+        if top_level and words[:1] == ["exit"]:
+            self._group_exits = True
+        closed = count_leading(raw, "}")
+        self._group_depth = max(0, self._group_depth - closed)
+        if not self._group_depth:
+            self._exit_ahead = self._group_exits
+
+    def _learn(self, raw: list[str]) -> None:
+        """Remember the variables a plain assignment sets to a literal."""
+        for name, value in literal_assignments(raw).items():
+            if value is None:
+                self.known.pop(name, None)
+            else:
+                self.known[name] = value
+
+
+def unguarded(
+    text: str, guarded: bool = False, known: dict[str, str] | None = None
+) -> list[str]:
     """List the gated commands in the text that no branch guard covers.
 
     Args:
         text: Shell text with heredoc bodies already removed.
         guarded: Whether a guard in the enclosing command covers the text.
+        known: Variables the enclosing command set to a literal, by name.
 
     Returns:
         The gated commands, such as "git push", in the order they appear.
     """
+    coverage = Coverage(guarded, known or {})
     found: list[str] = []
-    outer = guarded
     for command in Scanner(text).scan():
-        if command.separator != "&&":
-            guarded = outer
-        for inner in command.nested:
-            found += unguarded(inner, guarded)
-        words = command_words(command.words)
-        if is_guard(words):
-            guarded = True
-        elif not guarded and gated_command(words):
-            found.append(gated_command(words))
+        found += coverage.visit(command)
     return found
 
 

@@ -75,10 +75,37 @@ BLOCKED = [
         ["git commit"],
     ),
     ('[ "$(git branch --show-current)" = "$B" ] && git push', ["git push"]),
+    (
+        "B=$(git branch --show-current) && "
+        '[ "$(git branch --show-current)" = "$B" ] && git push',
+        ["git push"],
+    ),
+    (
+        "B=main && B=$(cat name) && "
+        '[ "$(git branch --show-current)" = "$B" ] && git push',
+        ["git push"],
+    ),
+    (
+        'B=main git status && [ "$(git branch --show-current)" = "$B" ]'
+        " && git push",
+        ["git push"],
+    ),
     ("[[ $(git branch --show-current) == * ]] && git push", ["git push"]),
     ('[ "$(git branch --show-current)" != "main" ] && git push', ["git push"]),
     (f"! {GUARD} && git push", ["git push"]),
     ('[ "$(git status)" = "main" ] && git push', ["git push"]),
+    # A failed guard that doesn't end the shell covers nothing after it.
+    (f"{GUARD} || echo wrong; git push", ["git push"]),
+    (f"{GUARD} || {{ echo wrong; }}; git push", ["git push"]),
+    (f"{GUARD} || exit 1 | git push", ["git push"]),
+    (f"{GUARD} || exit 1 & git push", ["git push"]),
+    (
+        f"{GUARD} || {{ echo wrong; exit 1; }} | tee log; git push",
+        ["git push"],
+    ),
+    (f"({GUARD} || exit 1); git push", ["git push"]),
+    (f"! {GUARD} || exit 1; git push", ["git push"]),
+    (f"{GUARD} || {{ git push; exit 1; }}", ["git push"]),
     # Text the scanner can't read falls back to a pattern search.
     ("git commit -m 'oops", ["git commit"]),
     ('gh pr create --title "oops', ["gh pr create"]),
@@ -127,6 +154,24 @@ PASSED = [
     '[ "$(git -C /repo branch --show-current)" = "main" ]'
     " && git -C /repo commit -m x",
     f"{GUARD} && git commit -m 'oops",
+    # A variable set to a literal earlier in the command names the branch.
+    'B=main && [ "$(git branch --show-current)" = "$B" ] && git push',
+    'B=main; [ "$(git branch --show-current)" = "${B}" ] && git push',
+    "B='feature/x-1'\n[ \"$(git branch --show-current)\" = $B ] && git push",
+    'B=main && D=src && [ "$(git branch --show-current)" = "$B" ]'
+    " && git add -- $D/a && git commit -m x",
+    # A failed guard that ends the shell covers everything after it.
+    f"{GUARD} || exit 1\ngit commit -m x",
+    f"{GUARD} || exit 1; git add a && git commit -m x && git push",
+    f"{GUARD} || exit 1 && git push",
+    f"{GUARD} || exit 1; out=$(git push 2>&1)",
+    f'{GUARD} || {{ echo "on $(git branch --show-current)"; exit 1; }}\n'
+    "git commit -m x",
+    f"{GUARD} || {{ echo wrong; exit 1; }} && git push",
+    f"{GUARD} || {{ echo wrong; exit 1;}} ; git push",
+    "cd repo || exit 1\nB=main\n"
+    '[ "$(git branch --show-current)" = "$B" ] || { echo wrong; exit 1; }\n'
+    "git add a || exit 1\ngit commit -F - <<'EOF' || exit 1\nmsg\nEOF",
 ]
 
 
