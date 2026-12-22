@@ -66,6 +66,13 @@ Do this before planning, on the current base branch.
 - Branch from another PR's branch only when the work needs that PR's code, or its tests
   need something that PR adds. Otherwise branch from the base branch.
 - Confirm the base with the user before the first commit.
+- **Start the ticket in the tracker, where its workflow has that step.** When the ticket
+  isn't assigned to the user, or its tracker has an in-progress status the ticket isn't
+  in yet, the plan lists the tracker writes that close the gap: assign it to the user
+  (naming who holds it now, if anyone), and move it to that status. They run once the
+  plan is approved, before the first code edit. Skip a write that is already true, a
+  tracker with no such status, or a project whose own instructions say otherwise. The
+  `using-atlassian` skill has the assignee format; read both fields back.
 
 ## 5. Building
 
