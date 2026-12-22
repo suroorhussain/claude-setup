@@ -90,6 +90,12 @@ Three things hold throughout:
 1. Read [references/pr-body.md](references/pr-body.md) and draft the body.
 2. Show the user the draft, and open the PR after they approve it.
 3. Pass the head and the base branch explicitly, and read the PR back after creating it.
+4. **Move the ticket to review, where its workflow has that step.** When the ticket's
+   tracker has an in-review status, say with the PR draft in step 2 that the ticket moves
+   there once the PR opens, so one yes covers both. Skip it for a draft PR, for a PR that
+   covers only part of the ticket (move it when the last one opens), and for a tracker
+   with no such status. Change the assignee only where the project's own instructions say
+   who holds a ticket in review. Read the status back.
 
 ## 5. Self-review, right after opening
 
