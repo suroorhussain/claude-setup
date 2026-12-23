@@ -88,7 +88,10 @@ claude-team-setup/
 │   └── marketplace.json              # lets `claude plugin install` find the plugin below
 ├── plugins/
 │   └── guardrails/                   # the branch guard hook, installed as a plugin
-├── tests/                            # unit tests for the hook
+├── evals/
+│   ├── README.md                     # how to run it, and what it never touches
+│   └── ab_runner/                    # before/after runner: grades the same requests on two config copies
+├── tests/                            # unit tests for the hook and the runner
 ├── .github/workflows/ci.yml          # runs the tests on every PR
 └── docs/
     ├── memory-pattern.md             # persistent memory + hooks patterns
