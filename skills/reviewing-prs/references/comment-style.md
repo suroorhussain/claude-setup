@@ -3,7 +3,9 @@
 ## Shape
 
 - Inline, anchored to a line in the diff, all in one review.
-- The first line says what to do. Replacement text, if any, follows straight after it.
+- The first line is an instruction to the author: it starts with the change to make, even
+  when the comment is about a problem. What goes wrong comes after it, in the context.
+  Replacement text, if any, follows straight after the first line.
 - Long replacement text, such as a tested diff or several completed docstrings, goes in a
   collapsed `<details>` block with a `<summary>` line that names it, so the context below
   stays in view. Leave a blank line after the `<summary>` line, or the code fence inside
