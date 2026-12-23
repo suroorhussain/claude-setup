@@ -103,10 +103,12 @@ Three things hold throughout:
 
 - Run the self-review from the `reviewing-prs` skill (its `references/self-review.md`): a
   subagent on Sonnet, the whole review shown in chat, nothing posted to the PR.
+- Run it now, even when you have already found problems yourself. Don't put it off until
+  after the fixes. Show its findings and yours as one list.
 - Never skip it to save usage. If it can't run, say so.
-- The user decides which findings to apply. Say so when you show the findings, and say that
-  the ones not taken go at the end of the PR body, each with its reason (see the body
-  reference). Add them there once the user has decided.
+- The user decides which findings to apply, yours and the self-review's. Say so when you show
+  the findings, and say that the ones not taken go at the end of the PR body, each with its
+  reason (see the body reference). Add them there once the user has decided.
 
 ## 6. When reviewers respond
 
