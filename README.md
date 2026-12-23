@@ -80,8 +80,16 @@ claude-team-setup/
 │   ├── project-init/                # the /project-init skill
 │   │   ├── SKILL.md
 │   │   └── CLAUDE.md.template        # the conditional project-rules template
-│   └── explain-setup/                # /explain-setup — interactive package tour
-│       └── SKILL.md
+│   ├── explain-setup/                # /explain-setup — interactive package tour
+│   │   └── SKILL.md
+│   ├── implementing-changes/         # a ticket or change: plan, branch, build, verify
+│   ├── shipping-prs/                 # commit, push, open the PR, answer reviews, rebase
+│   ├── reviewing-prs/                # review someone else's PR or page; self-review of your own
+│   ├── writing-tickets/              # write, split and link tickets in an issue tracker
+│   ├── writing-design-docs/          # design, contract and current-state pages, and their diagrams
+│   ├── using-github/                 # gh and git commands against GitHub, and their quirks
+│   ├── using-atlassian/              # Jira and Confluence through their MCP connector
+│   └── distill-memory/               # move general rules out of memory files into this setup
 ├── settings/
 │   └── settings.json.template        # harness settings — blocks autonomous / bypass modes
 ├── .claude-plugin/
