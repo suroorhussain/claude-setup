@@ -52,8 +52,13 @@ Do this before planning, on the current base branch.
 
 ## 3. Plan the tests
 
-- End-to-end tests enter at the outermost edge. A test calls an inner service directly
-  only when nothing else calls that route, or for a case the normal flow can't reach.
+- End-to-end tests enter at the outermost edge, and assert the outcome the change is
+  about through that edge too: in the edge's response, or read back through the edge,
+  such as a list or a detail route.
+- A test calls an inner service directly only for one of these: a route that nothing
+  else calls; data the test's user can't create through the edge, such as another
+  user's rows; or a check that nothing was saved, which the edge can't show. Comparing
+  the edge's answer with an inner service's answer is none of these.
 - An inner route that the main flow already exercises doesn't get its own end-to-end test.
 - In the plan, list each direct inner call with the exception it falls under.
 
@@ -80,7 +85,10 @@ Do this before planning, on the current base branch.
   doing the same thing, new code follows the newer one, never the legacy neighbour in the
   same file. The ticket's contract outranks neighbouring code.
 - **Leave alone what the change doesn't need.** Untouched blocks stay byte-identical to
-  the base, even where a formatter would rewrite them.
+  the base, even where a formatter would rewrite them. The change does need the calls
+  that put its new code to use, and fixes to names and docstrings it made wrong.
+- **Keep to the ticket's design.** When the work looks better placed elsewhere, such as
+  in another service, ask; don't plan or propose the move as part of the change.
 - **Drop scope that isn't the ticket's job**, even when the ticket's text lists it, and
   say that you dropped it.
 - **Tests outside the ticket's scope aren't rewritten** to follow a new rule. Change the

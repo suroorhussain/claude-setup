@@ -270,7 +270,13 @@ Use docstrings for:
 - **Functions hard to explain** from name alone
 - Functions where context is truly needed
 
-Use **Google-style docstrings** (recommended standard):
+Use **Google-style docstrings** (recommended standard). A docstring is one line or complete:
+
+- **One line** when the name, the types and that line say everything.
+- **Complete** once it runs past one line: `Args:` for every parameter, `Returns:` for a
+  return value, `Raises:` for each exception a caller should handle, and `Attributes:` for
+  a dataclass. Never a partial set, such as `Raises:` alone.
+- A route handler's docstring is the endpoint's OpenAPI description, so it has no `Args:`.
 
 ```python
 def runge_kutta_fourth_order(
@@ -603,7 +609,7 @@ Before committing code, verify:
 - [ ] No commented-out code
 - [ ] No global variables (only constants)
 - [ ] No mutable default arguments
-- [ ] Docstrings for complex/API functions only
+- [ ] Docstrings for complex/API functions only, each one line or complete
 - [ ] README.md updated if needed
 - [ ] No data or passwords committed
 
